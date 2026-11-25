@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>טווחי תנועה – זרוע רובוטית</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5d6677; --line: #dde1e8;
+    --accent: #1f5fbf; --ok: #1d7a3e; --ok-bg: #e5f4ea; --bad: #b3261e; --bad-bg: #fbe9e7;
+    --warn: #8a5a00; --warn-bg: #fff3d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15181e; --card: #1e222a; --text: #e6e9ef; --muted: #9aa3b2; --line: #333a46;
+      --accent: #7fb0ff; --ok: #7fd19b; --ok-bg: #1d3326; --bad: #ff9a8f; --bad-bg: #3a201e;
+      --warn: #ffd27a; --warn-bg: #3a2f17;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.6 "Segoe UI", Arial, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { margin: 0 0 4px; font-size: 1.8rem; }
+  h2 { margin: 36px 0 12px; font-size: 1.25rem; border-bottom: 2px solid var(--accent); padding-bottom: 4px; }
+  .meta { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
+          border-radius: 10px; overflow: hidden; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+  th { background: color-mix(in srgb, var(--accent) 10%, var(--card)); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  td.num { text-align: center; white-space: nowrap; }
+  .fill { color: var(--muted); }
+  .tag { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+  .tag.ok { color: var(--ok); background: var(--ok-bg); }
+  .tag.bad { color: var(--bad); background: var(--bad-bg); }
+  .tag.warn { color: var(--warn); background: var(--warn-bg); }
+  code { font-family: Consolas, monospace; background: color-mix(in srgb, var(--accent) 10%, var(--card));
+         padding: 1px 6px; border-radius: 4px; direction: ltr; unicode-bidi: embed; }
+  ol li, ul li { margin-bottom: 6px; }
+  .note { font-size: .9rem; color: var(--muted); margin-top: 8px; }
+  @media print { body { background: #fff; } .card, table { border-color: #999; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>טווחי תנועה של מפרקי הזרוע</h1>
+  <p class="meta">פרויקט זרוע רובוטית למיון פסולת · אריאל ויהודה · עדכון אחרון: <span class="fill">__/__/2026</span></p>
+
+  <div class="card">
+    <strong>מטרת המסמך:</strong> לתעד לכל מנוע תקין את טווח הזוויות שבו המפרק זז בחופשיות בלי להיתקע במסגרת.
+    הטווחים האלה ייכנסו לקוד השליטה (<code>main.cpp</code>), כך שהזרוע לא תילחץ אף פעם נגד גבול מכני –
+    ובעתיד ישמשו את מערכת התנועה העצמאית (חיישנים ומצלמה).
+    מנועים שנמצאו תקולים מסומנים כ"לא פעיל" ולא נמדדו.
+  </div>
+
+  <h2>חומרה</h2>
+  <ul>
+    <li><strong>בקר:</strong> ESP32 (esp32dev) על לוח הרחבה KITS4.ME</li>
+    <li><strong>מנועים:</strong> 4 × סרוו SG90 (Micro Servo 9g), טווח תיאורטי 0°–180°</li>
+    <li><strong>אות:</strong> PWM 50Hz, פולס 544–2400µs (0°–180°)</li>
+    <li><strong>חיווט סרוו:</strong> חום = GND, אדום = 5V, כתום = אות</li>
+  </ul>
+
+  <h2>טבלת טווחים</h2>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>מפרק</th><th>פין</th><th>מצב</th>
+        <th>גבול תחתון</th><th>גבול עליון</th><th>טווח</th>
+        <th>טווח בקוד<br><small>(מרווח 3°)</small></th>
+        <th>מה קורה בתנועה</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1</td><td>בסיס (סיבוב)</td><td>G19</td>
+        <td><span class="tag ok">פעיל</span></td>
+        <td class="num">25°</td><td class="num">135°</td><td class="num">110°</td>
+        <td class="num"><span class="fill">___° – ___°</span></td>
+        <td><span class="fill">זווית קטנה = ____ · זווית גדולה = ____</span></td>
+      </tr>
+      <tr>
+        <td>2</td><td>זרוע ימנית</td><td>G17</td>
+        <td><span class="tag warn">לבדיקה</span></td>
+        <td class="num fill">___°</td><td class="num fill">___°</td><td class="num fill">___°</td>
+        <td class="num"><span class="fill">___° – ___°</span></td>
+        <td><span class="fill">זווית קטנה = ____ · זווית גדולה = ____</span></td>
+      </tr>
+      <tr>
+        <td>3</td><td>זרוע שמאלית</td><td>G18</td>
+        <td><span class="tag ok">פעיל</span></td>
+        <td class="num">75°</td><td class="num">105°</td><td class="num">30°</td>
+        <td class="num"><span class="fill">___° – ___°</span></td>
+        <td><span class="fill">זווית קטנה = ____ · זווית גדולה = ____</span></td>
+      </tr>
+      <tr>
+        <td>4</td><td>תפסנית</td><td>G16</td>
+        <td><span class="tag warn">לבדיקה</span></td>
+        <td class="num fill">___°</td><td class="num fill">___°</td><td class="num fill">___°</td>
+        <td class="num"><span class="fill">___° – ___°</span></td>
+        <td><span class="fill">פתוחה = ___° · סגורה = ___°</span></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">
+    הערכים של הבסיס והזרוע השמאלית נמדדו בבדיקה קודמת ויאומתו שוב במדידה הזו.
+    מצבים אפשריים: <span class="tag ok">פעיל</span> <span class="tag warn">לבדיקה</span> <span class="tag bad">לא פעיל</span>
+    · "טווח בקוד" = הגבול המכני פחות 3° מכל צד, כדי שהמנוע לא יילחץ.
+  </p>
+
+  <h2>שיטת המדידה</h2>
+  <ol>
+    <li>צורבים את תוכנת הבדיקה <code>servo_test</code>. בהדלקה כל המנועים משוחררים.</li>
+    <li>בוחרים מנוע (<code>1</code>–<code>4</code>) ושולחים <code>a90</code> – המנוע עובר למרכז.</li>
+    <li>מתקרבים לגבול בצעדים של 5° (<code>-</code>), וקרוב לגבול בצעדים של 1° (<code>&lt;</code>).</li>
+    <li>הגבול הוא הזווית האחרונה <strong>לפני</strong> שהמפרק נוגע במסגרת, או שהמנוע מתחיל לזמזם/להתאמץ. שומרים אותה עם <code>n</code>.</li>
+    <li>חוזרים למרכז ועושים אותו דבר לכיוון השני (<code>+</code> ו-<code>&gt;</code>), ושומרים עם <code>x</code>.</li>
+    <li>מנוע שלא זז, מרעיש או מתחמם – משחררים מיד (<code>R</code>) ומסמנים <code>dead</code>.</li>
+    <li>בסוף שולחים <code>p</code> – התוכנה מדפיסה את הטבלה ואת השורות המוכנות ל-<code>main.cpp</code>.</li>
+  </ol>
+
+  <h2>מנועים לא פעילים ובעיות פתוחות</h2>
+  <ul>
+    <li><span class="fill">מנוע ___ : תיאור התקלה (רעש / לא זז / מתחמם) ________</span></li>
+    <li>זרוע ימנית ותפסנית לא הגיבו כשהחוט האדום היה במחבר ה-5V המקורי; הימנית עבדה אחרי העברה למחבר של מנוע 3 – צריך לבדוק את המחבר.</li>
+    <li>ארבעה סרוואים יחד מושכים יותר ממה שה-USB נותן – בהמשך נדרש ספק 5V חיצוני (2A+) עם GND משותף.</li>
+  </ul>
+</main>
+</body>
+</html>
