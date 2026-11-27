@@ -87,5 +87,5 @@ export interface ClientToServerEvents {
 
 export function fillPercent(count: number, capacity: number): number {
   if (capacity <= 0) return 0;
-  return Math.min(100, Math.round((count / capacity) * 100));
+  return Math.round((100 * Math.min(Math.max(count, 0), capacity)) / capacity);
 }
