@@ -84,6 +84,8 @@ void setup() {
   // הסרוואים קופצים לזווית ההתחלה אחד אחרי השני: ארבעה שמתחילים יחד יכולים למשוך
   // יותר זרם ממה שהספק נותן, להוריד את המתח ולגרום ל-ESP לעשות ריסט
   for (int i = 0; i < JOINT_COUNT; i++) {
+    // זווית ההתחלה תמיד בתוך הטווח, גם אם הטווח שנמדד לא כולל 90
+    joints[i].angle = constrain(joints[i].angle, joints[i].minAngle, joints[i].maxAngle);
     ledcAttach(joints[i].pin, SERVO_FREQ_HZ, SERVO_RESOLUTION_BITS);
     writeServo(joints[i]);
     delay(500);

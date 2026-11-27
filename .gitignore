@@ -7,3 +7,12 @@
 # Machine-specific: paths and COM port of one computer
 *.code-workspace
 .vscode/tasks.json
+
+.superpowers/
+
+# Dependencies, local data and secrets
+node_modules/
+server/data/
+server/uploads/
+include/secrets.h
+app/.expo/
