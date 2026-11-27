@@ -72,6 +72,34 @@ describe('useHoldToJog', () => {
     expect(jogs()).toHaveLength(1);
   });
 
+  it('app going inactive while held sends jogStop', async () => {
+    const { result } = await renderHook(() => useHoldToJog('base', 1, 'normal'));
+    await act(async () => result.current.onPressIn());
+    await act(async () => appStateHandler('inactive'));
+    expect(stops()).toHaveLength(1);
+    expect(result.current.active).toBe(false);
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    expect(jogs()).toHaveLength(1);
+  });
+
+  it('changing speed while held takes effect on the next tick', async () => {
+    const { result, rerender } = await renderHook(
+      ({ speed }: { speed: 'slow' | 'normal' | 'fast' }) => useHoldToJog('base', 1, speed),
+      { initialProps: { speed: 'normal' as const } },
+    );
+    await act(async () => result.current.onPressIn());
+    await rerender({ speed: 'fast' });
+    await act(async () => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(jogs()).toHaveLength(2);
+    expect(jogs()[0]).toEqual(['arm:jog', { joint: 'base', dir: 1, speed: 'normal' }]);
+    expect(jogs()[1]).toEqual(['arm:jog', { joint: 'base', dir: 1, speed: 'fast' }]);
+    expect(stops()).toHaveLength(0);
+  });
+
   it('unmount while held sends jogStop', async () => {
     const { result, unmount } = await renderHook(() => useHoldToJog('left', 1, 'normal'));
     await act(async () => result.current.onPressIn());
