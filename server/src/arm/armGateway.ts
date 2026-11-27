@@ -17,6 +17,7 @@ export class ArmGateway extends EventEmitter {
   private closed = false;
   private _online = false;
   private _lastState: ArmState | null = null;
+  private _lastLimits: ArmLimits | null = null;
   private pingTimer: NodeJS.Timeout | null = null;
 
   private constructor(private readonly client: MqttClient) {
@@ -62,6 +63,10 @@ export class ArmGateway extends EventEmitter {
     return this._lastState;
   }
 
+  get lastLimits(): ArmLimits | null {
+    return this._lastLimits;
+  }
+
   send(cmd: ArmCommand): void {
     if (!this.client.connected) return;
     this.client.publish(TOPICS.cmd, JSON.stringify(cmd));
@@ -93,7 +98,8 @@ export class ArmGateway extends EventEmitter {
       this._lastState = data as ArmState;
       this.emit('state', this._lastState);
     } else if (topic === TOPICS.limits) {
-      this.emit('limits', data as ArmLimits);
+      this._lastLimits = data as ArmLimits;
+      this.emit('limits', this._lastLimits);
     }
   }
 }

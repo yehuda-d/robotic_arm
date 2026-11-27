@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { io as connectClient, type Socket } from 'socket.io-client';
+import mqtt from 'mqtt';
 import { startServer } from '../src/index';
 import type {
   ArmState,
@@ -10,7 +11,19 @@ import type {
   ControlStatus,
   ServerToClientEvents,
   SortEventView,
+  ArmCommand,
 } from '../../shared/protocol';
+import { TOPICS } from '../../shared/protocol';
+
+/** Records every command the arm would receive. */
+async function watchCmds(mqttUrl: string) {
+  const seen: Array<{ at: number; cmd: ArmCommand }> = [];
+  const c = mqtt.connect(mqttUrl);
+  c.on('message', (_t, payload) => seen.push({ at: Date.now(), cmd: JSON.parse(payload.toString()) }));
+  await new Promise<void>((r) => c.once('connect', () => r()));
+  await c.subscribeAsync(TOPICS.cmd);
+  return { seen, close: () => c.endAsync() };
+}
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents> & {
   state: ArmState | null;
@@ -112,19 +125,53 @@ describe('realtime layer e2e', () => {
   });
 
   test('A disconnect while jogging stops the motion within 400ms', async () => {
+    const watcher = await watchCmds(server.mqttUrl);
     const a = newClient();
     const b = newClient();
     await until(() => a.online === true && b.online === true);
     a.emit('arm:home');
     await until(() => a.state?.mode === 'ready');
-    a.emit('arm:jog', { joint: 'base', dir: 1, speed: 'fast' });
+    const jog = setInterval(() => a.emit('arm:jog', { joint: 'base', dir: 1, speed: 'fast' }), 100);
     await until(() => b.state?.mode === 'moving');
+    const stopsBefore = watcher.seen.filter((m) => m.cmd.type === 'jogStop').length;
+    clearInterval(jog);
+    const t0 = Date.now();
     a.close();
+    await until(() => watcher.seen.filter((m) => m.cmd.type === 'jogStop').length > stopsBefore, 300);
+    expect(Date.now() - t0).toBeLessThan(300);
     await until(() => b.state?.mode === 'ready', 400);
     await until(() => b.control === 'free');
-    const pos = b.state!.base;
-    await sleep(300);
-    expect(b.state!.base).toBe(pos);
+    await watcher.close();
+  });
+
+  test('malformed events do not crash the server and stop still works', async () => {
+    const a = newClient();
+    const b = newClient();
+    await until(() => a.online === true && b.online === true);
+    a.emit('arm:home');
+    await until(() => a.state?.mode === 'ready');
+    const raw = a as unknown as { emit(ev: string, ...args: unknown[]): void };
+    raw.emit('arm:jog');
+    raw.emit('arm:jog', null);
+    raw.emit('arm:jog', { joint: 'nope', dir: 1, speed: 'fast' });
+    raw.emit('arm:jog', { joint: 'base', dir: 5, speed: 'fast' });
+    raw.emit('arm:jog', { joint: 'base', dir: 1, speed: 'warp' });
+    raw.emit('arm:grip');
+    raw.emit('arm:grip', { open: 'yes' });
+    raw.emit('net:ping');
+    await sleep(200);
+    expect(a.connected).toBe(true);
+    b.emit('arm:stop');
+    await until(() => a.state?.mode === 'released');
+    const res = await fetch(`${server.httpUrl}/api/bins`);
+    expect(res.status).toBe(200);
+  });
+
+  test('REST allows any origin', async () => {
+    const res = await fetch(`${server.httpUrl}/api/bins`, { headers: { Origin: 'http://example.test' } });
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    const pre = await fetch(`${server.httpUrl}/api/bins`, { method: 'OPTIONS', headers: { Origin: 'http://example.test' } });
+    expect(pre.status).toBe(204);
   });
 
   test('simulate via REST broadcasts bins:update and history:new', async () => {
@@ -140,5 +187,59 @@ describe('realtime layer e2e', () => {
     const a = newClient();
     await until(() => a.connected);
     await new Promise<void>((resolve) => a.emit('net:ping', resolve));
+  });
+});
+
+describe('server-side gates', () => {
+  let server: Awaited<ReturnType<typeof startServer>>;
+  let watcher: Awaited<ReturnType<typeof watchCmds>>;
+  const clients: Client[] = [];
+  const mk = (url: string): Client => {
+    const c = connectClient(url, { transports: ['websocket'] }) as Client;
+    c.online = null;
+    c.control = null;
+    c.state = null;
+    c.on('arm:connection', (m) => (c.online = m.online));
+    c.on('control:status', (m) => (c.control = m.status));
+    c.on('arm:state', (m) => (c.state = m));
+    clients.push(c);
+    return c;
+  };
+  const types = () => watcher.seen.map((m) => m.cmd.type);
+
+  afterEach(async () => {
+    while (clients.length) clients.pop()!.close();
+    await watcher?.close();
+    await server?.close();
+  });
+
+  test('jog and grip while released are dropped and do not claim the lock', async () => {
+    server = await startServer({ httpPort: 0, mqttPort: 0, dbPath: ':memory:', uploadsDir: os.tmpdir(), armMode: 'sim' });
+    watcher = await watchCmds(server.mqttUrl);
+    const a = mk(server.httpUrl);
+    const b = mk(server.httpUrl);
+    await until(() => a.online === true && a.state?.mode === 'released' && b.control !== null);
+    a.emit('arm:jog', { joint: 'base', dir: 1, speed: 'fast' });
+    a.emit('arm:grip', { open: false });
+    await sleep(300);
+    expect(types()).toEqual([]);
+    expect(b.control).toBe('free');
+    b.emit('arm:jogStop');
+    await sleep(150);
+    expect(types()).toEqual([]);
+    expect(a.control).toBe('free');
+  });
+
+  test('motion while the arm is offline is dropped and does not claim the lock', async () => {
+    server = await startServer({ httpPort: 0, mqttPort: 0, dbPath: ':memory:', uploadsDir: os.tmpdir(), armMode: 'real' });
+    watcher = await watchCmds(server.mqttUrl);
+    const a = mk(server.httpUrl);
+    await until(() => a.online === false && a.control !== null);
+    a.emit('arm:home');
+    a.emit('arm:jog', { joint: 'base', dir: 1, speed: 'fast' });
+    a.emit('arm:grip', { open: true });
+    await sleep(300);
+    expect(types()).toEqual([]);
+    expect(a.control).toBe('free');
   });
 });

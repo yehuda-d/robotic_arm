@@ -48,6 +48,13 @@ class HttpError extends Error {
 export function createHttpApp({ db, uploadsDir, onChange }: HttpAppDeps): express.Express {
   const app = express();
   fs.mkdirSync(uploadsDir, { recursive: true });
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', req.header('Access-Control-Request-Headers') ?? 'Content-Type');
+    if (req.method === 'OPTIONS') return void res.status(204).end();
+    next();
+  });
   app.use(express.json());
   app.use('/uploads', express.static(uploadsDir));
 

@@ -2,6 +2,7 @@ import fs from 'fs';
 import http from 'http';
 import net from 'net';
 import os from 'os';
+import path from 'path';
 import { Server } from 'socket.io';
 import { startBroker } from './mqtt/broker';
 import { startSimArm, type SimArm } from './arm/simArm';
@@ -85,7 +86,7 @@ function lanIp(): string {
 }
 
 if (require.main === module) {
-  fs.mkdirSync('data', { recursive: true });
+  fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   startServer()
     .then(() => {
