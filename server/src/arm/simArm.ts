@@ -2,6 +2,7 @@ import mqtt from 'mqtt';
 import { TOPICS, type ArmCommand, type ArmLimits } from '../../../shared/protocol';
 import { ArmCore } from './armCore';
 
+const CONNECT_TIMEOUT_MS = 5000;
 const TICK_MS = 50;
 const MIN_MOVING_INTERVAL_MS = 100;
 const IDLE_INTERVAL_MS = 1000;
@@ -15,9 +16,18 @@ function parse(payload: Buffer): unknown {
 }
 
 /** Simulated arm: ArmCore driven over MQTT exactly like the firmware. */
-export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<{ close(): Promise<void> }> {
+export interface SimArm {
+  close(): Promise<void>;
+  /** Test-only: die without DISCONNECT so the broker fires the LWT. */
+  kill(): Promise<void>;
+  /** Test-only: drop the socket; the client reconnects on its own. */
+  drop(): void;
+}
+
+export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<SimArm> {
   const core = new ArmCore(limits, Date.now());
   const client = mqtt.connect(mqttUrl, {
+    queueQoSZero: false,
     will: { topic: TOPICS.status, payload: Buffer.from('offline'), retain: true, qos: 0 },
   });
 
@@ -47,20 +57,39 @@ export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<{
     }
   });
 
-  await new Promise<void>((resolve, reject) => {
-    client.once('error', reject);
-    client.once('connect', () => {
-      client.removeListener('error', reject);
-      resolve();
-    });
+  client.on('error', (err) => console.warn('[mqtt] sim', err.message));
+  let connects = 0;
+  const announce = (): void => {
+    client.publish(TOPICS.limits, JSON.stringify(limits), { retain: true });
+    client.publish(TOPICS.status, 'online', { retain: true });
+    publishState();
+  };
+  client.on('connect', () => {
+    connects += 1;
+    if (connects === 1) return;
+    // After a reconnect the arm never moves by itself (spec section 4).
+    core.handle({ type: 'stop' }, Date.now());
+    announce();
   });
-  client.on('error', () => {});
-  await new Promise<void>((resolve, reject) => {
-    client.subscribe([TOPICS.cmd, TOPICS.ping], (err) => (err ? reject(err) : resolve()));
-  });
-  client.publish(TOPICS.limits, JSON.stringify(limits), { retain: true });
-  client.publish(TOPICS.status, 'online', { retain: true });
-  publishState();
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      new Promise<void>((resolve, reject) => {
+        client.once('connect', () => {
+          client.subscribe([TOPICS.cmd, TOPICS.ping], (err) => (err ? reject(err) : resolve()));
+        });
+      }),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('MQTT connect timeout')), CONNECT_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (err) {
+    client.end(true);
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+  announce();
   const timer = setInterval(publishState, TICK_MS);
 
   return {
@@ -68,6 +97,13 @@ export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<{
       clearInterval(timer);
       await new Promise<void>((resolve) => client.publish(TOPICS.status, 'offline', { retain: true }, () => resolve()));
       await client.endAsync();
+    },
+    kill: async () => {
+      clearInterval(timer);
+      await client.endAsync(true);
+    },
+    drop: () => {
+      (client as unknown as { stream: { destroy(): void } }).stream.destroy();
     },
   };
 }

@@ -2,6 +2,8 @@ import { EventEmitter } from 'events';
 import mqtt, { type MqttClient } from 'mqtt';
 import { PING_MS, TOPICS, type ArmCommand, type ArmLimits, type ArmState } from '../../../shared/protocol';
 
+const CONNECT_TIMEOUT_MS = 5000;
+
 function parse(payload: Buffer): unknown {
   try {
     return JSON.parse(payload.toString());
@@ -12,31 +14,43 @@ function parse(payload: Buffer): unknown {
 
 /** Server-side link to the arm (real or simulated) over MQTT. Events: 'state', 'connection', 'limits'. */
 export class ArmGateway extends EventEmitter {
+  private closed = false;
   private _online = false;
   private _lastState: ArmState | null = null;
   private pingTimer: NodeJS.Timeout | null = null;
 
   private constructor(private readonly client: MqttClient) {
     super();
-    client.on('error', () => {});
+    client.on('error', (err) => console.warn('[mqtt] gateway', err.message));
     client.on('close', () => this.setOnline(false));
     client.on('message', (topic, payload) => this.onMessage(topic, payload));
   }
 
   static async connect(mqttUrl: string): Promise<ArmGateway> {
-    const client = mqtt.connect(mqttUrl);
+    const client = mqtt.connect(mqttUrl, { queueQoSZero: false });
     const gw = new ArmGateway(client);
-    await new Promise<void>((resolve, reject) => {
-      client.once('error', reject);
-      client.once('connect', () => {
-        client.removeListener('error', reject);
-        resolve();
-      });
-    });
-    await new Promise<void>((resolve, reject) => {
-      client.subscribe([TOPICS.state, TOPICS.status, TOPICS.limits], (err) => (err ? reject(err) : resolve()));
-    });
-    gw.pingTimer = setInterval(() => client.publish(TOPICS.ping, '{}'), PING_MS);
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        new Promise<void>((resolve, reject) => {
+          client.once('connect', () => {
+            client.subscribe([TOPICS.state, TOPICS.status, TOPICS.limits], (err) => (err ? reject(err) : resolve()));
+          });
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('MQTT connect timeout')), CONNECT_TIMEOUT_MS);
+        }),
+      ]);
+    } catch (err) {
+      gw.closed = true;
+      client.end(true);
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+    gw.pingTimer = setInterval(() => {
+      if (client.connected) client.publish(TOPICS.ping, '{}');
+    }, PING_MS);
     return gw;
   }
 
@@ -49,17 +63,19 @@ export class ArmGateway extends EventEmitter {
   }
 
   send(cmd: ArmCommand): void {
+    if (!this.client.connected) return;
     this.client.publish(TOPICS.cmd, JSON.stringify(cmd));
   }
 
   async close(): Promise<void> {
+    this.closed = true;
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = null;
     await this.client.endAsync();
   }
 
   private setOnline(online: boolean): void {
-    if (online === this._online) return;
+    if (this.closed || online === this._online) return;
     this._online = online;
     this.emit('connection', { online });
   }
