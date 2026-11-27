@@ -1,5 +1,6 @@
 // Renders the app icon, Android adaptive foreground, splash image and favicon from the
 // logo-v2.html mockup geometry (same as src/components/brand). Run: npm run generate-icons
+import { Buffer } from 'node:buffer';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +43,8 @@ const bin = (c, s) => `
   <circle cx="11" cy="47.5" r="3.6" fill="#1c2430"/><circle cx="11" cy="47.5" r="1.3" fill="#8a96a8"/>
   <circle cx="29" cy="47.5" r="3.6" fill="#1c2430"/><circle cx="29" cy="47.5" r="1.3" fill="#8a96a8"/>`;
 
-// #mark on dark: white arm, teal joints, navy bolts, three bins (160x100 space).
+// #mark on dark: white arm, teal joints, navy bolts, three bins (160x100 space; viewBox 164 wide
+// so the third bin lid is not clipped).
 const mark = () =>
   arm(WHITE, TEAL, NAVY) +
   [82, 108, 134].map((x, i) => `<g transform="translate(${x},52) scale(.72)">${bin(...BINS[i])}</g>`).join('');
@@ -58,7 +60,7 @@ const files = {
   // Adaptive foreground: mark kept inside the central 66% safe zone; background color in app.json.
   'android-icon-foreground.png': [1024, 1024, svg('-25 -25 150 150', iconMark)],
   // Splash image: the on-dark mark, centered on the #0b1f3a splash background.
-  'splash-icon.png': [1024, 640, svg('0 0 160 100', mark())],
+  'splash-icon.png': [1050, 640, svg('0 0 164 100', mark())],
   'favicon.png': [48, 48, svg('0 0 100 100', `<rect width="100" height="100" rx="23" fill="${NAVY}"/>${iconMark}`)],
 };
 

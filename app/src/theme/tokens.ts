@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import { BIN_PALETTE } from '@shared/protocol';
+
 // SortArm design tokens. Source of truth: .claude/skills/app-design/references/design-language.md
 // (spec section 7). Never add a value here that is not in that file, except the logo-only
 // `brand` colors below, which come straight from the approved logo mockup.
@@ -10,20 +12,41 @@ export const colors = {
   heroMid: '#0f2a4c',
   heroTo: '#0b1f3a', // hero-dark, gradient end; also the splash background
   teal: '#3fd0c0',
-  tealDark: '#21a99a',
+  tealDark: '#21a99a', // fills and icons only, never text on light
+  tealText: '#0f7f72', // teal text on light backgrounds
+  tealTint: '#e3f6f3', // open-gripper button fill
+  tealTintBorder: '#b9e8e1',
+  tealOnDark: '#7ff0e2', // connection pill text on the hero
   bg: '#eef1f6',
   card: '#ffffff',
   text: '#152033',
-  muted: '#6b7588',
-  line: '#e1e6ee',
-  stop: '#d93025',
+  muted: '#5a6476', // secondary text on light, everywhere
+  line: '#e1e6ee', // hairline borders on white
+  segmentedTrack: '#e2e7ef',
+  disabledFill: '#e2e7ef',
+  disabledContent: '#9aa3b2',
+  cameraFrom: '#1a2233',
+  cameraTo: '#121826',
+  cameraIcon: '#8b97ad',
+  stop: '#d93025', // stop button and destructive confirmation only
 } as const;
 
-/** Bin colors are reserved for bins only (illustrations, chips, bin progress bars). */
+/** Joint cards on the dark hero: default and active (moving joint). */
+export const jointCard = {
+  fill: 'rgba(255,255,255,0.07)',
+  border: 'rgba(255,255,255,0.1)',
+  activeFill: 'rgba(63,208,192,0.16)',
+  activeBorder: '#3fd0c0',
+} as const;
+
+/** Bin colors are reserved for bins only (illustrations, chips, bin progress bars, bin tags). */
 export const binColors = {
-  blue: '#2f6fd6',
-  yellow: '#f2b705',
-  brown: '#9a6238',
+  blue: BIN_PALETTE[0],
+  yellow: BIN_PALETTE[1],
+  brown: BIN_PALETTE[2],
+  green: BIN_PALETTE[3],
+  purple: BIN_PALETTE[4],
+  grey: BIN_PALETTE[5],
 } as const;
 
 /**

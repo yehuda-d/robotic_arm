@@ -15,7 +15,8 @@ const ON_LIGHT: ArmColors = { color: colors.navy, jointColor: colors.tealDark, b
 const BIN_X = [82, 108, 134];
 const BINS = [binColors.blue, binColors.yellow, binColors.brown];
 
-/** logo-v2.html `#mark`: arm + three bins on one floor line, in a 160x100 space. */
+/** logo-v2.html `#mark`: arm + three bins on one floor line. Mockup space is 160x100; the
+ * viewBox is widened to 164 so the third bin lid (to x 162) is not clipped. */
 function MarkGroup(armColors: ArmColors) {
   return (
     <G>
@@ -29,12 +30,12 @@ function MarkGroup(armColors: ArmColors) {
   );
 }
 
-const MARK_W = 150;
+const MARK_W = 154; // 94 * 164/100, keeps the widened viewBox aspect
 const MARK_H = 94;
 
 function Mark({ armColors }: { armColors: ArmColors }) {
   return (
-    <Svg width={MARK_W} height={MARK_H} viewBox="0 0 160 100">
+    <Svg width={MARK_W} height={MARK_H} viewBox="0 0 164 100">
       <MarkGroup {...armColors} />
     </Svg>
   );

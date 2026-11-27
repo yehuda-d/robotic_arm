@@ -6,6 +6,7 @@ import { BIN_PALETTE } from '@shared/protocol';
 import { ArmMark } from '@/components/brand/ArmMark';
 import { BinIcon } from '@/components/brand/BinIcon';
 import { Logo } from '@/components/brand/Logo';
+import { binColors, colors } from '@/theme/tokens';
 
 interface HostNode {
   type: string;
@@ -57,5 +58,32 @@ describe('brand', () => {
     await render(<Logo variant="stacked" />);
     expect(screen.getByText('SortArm')).toBeTruthy();
     expect(screen.queryByText('מיון פסולת רובוטי')).toBeNull();
+  });
+
+  it('BinIcon derives a visible shade for bins without a mockup shade', async () => {
+    for (const color of BIN_PALETTE.slice(3)) {
+      await render(<BinIcon size={60} color={color} />);
+      // Lid handle and rim are the only Rects not filled with the body color.
+      const shaded = filled('RNSVGRect', color);
+      expect(shaded).toHaveLength(1); // only the lid itself uses the body color
+    }
+  });
+
+  it('Logo mark viewBox fits the third bin lid', async () => {
+    await render(<Logo variant="stacked" />);
+    const svg = screen.toJSON() as unknown as { children: { type: string; props: { vbWidth: number } }[] };
+    const mark = svg.children.find((c) => c.type === 'RNSVGSvgView');
+    expect(mark?.props.vbWidth).toBe(164);
+  });
+});
+
+describe('tokens', () => {
+  it('muted text is #5a6476, never the grey bin color', () => {
+    expect(colors.muted).toBe('#5a6476');
+    expect(Object.values(colors)).not.toContain(BIN_PALETTE[5]);
+  });
+
+  it('bin colors are the shared 6-color palette', () => {
+    expect(Object.values(binColors)).toEqual([...BIN_PALETTE]);
   });
 });

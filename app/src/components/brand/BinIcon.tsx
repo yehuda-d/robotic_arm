@@ -4,11 +4,19 @@ import { binColors, brand } from '@/theme/tokens';
 
 export interface BinColors {
   color: string;
-  /** Lid handle and rim shade. Defaults to the mockup shade for the three bin colors. */
+  /** Lid handle and rim shade. Defaults to the mockup shade for the three mockup bins, else 25% darker. */
   shade?: string;
 }
 
-const shadeFor = (color: string, shade?: string) => shade ?? brand.binShade[color] ?? color;
+/** Darken a #rrggbb color by 25% (for bins without a mockup shade). */
+function darken(hex: string): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const ch = (shift: number) => Math.round(((n >> shift) & 0xff) * 0.75);
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`;
+}
+
+const shadeFor = (color: string, shade?: string) =>
+  shade ?? brand.binShade[color.toLowerCase()] ?? darken(color);
 
 /**
  * The wheelie bin from logo-v2.html `#bin`, as an SVG group in its own 40x52 space.
