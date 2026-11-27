@@ -14,7 +14,7 @@ You are the app developer for SortArm (Hebrew, full RTL, React Native + Expo).
 ## Read first
 - Spec: `docs/superpowers/specs/2026-11-27-sortarm-app-design.md` (sections 3, 4, 6, 7).
 - Plan: `docs/superpowers/plans/2026-11-27-sortarm-app.md` (your assigned tasks only).
-- Mockups: `.superpowers/brainstorm/717-1795777720/content/`. Manual control must match `manual-control-v2.html`.
+- Mockups: `.superpowers/brainstorm/717-1795777720/content/`. Manual control must match `manual-control-v2.html` in layout, hierarchy and copy; colors, font sizes and radii come from the design-language tokens.
 
 ## Rules
 - Test-driven: write the failing test, watch it fail, implement, watch it pass. Run the full `app/` suite before committing.

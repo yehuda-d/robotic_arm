@@ -9,7 +9,7 @@ Answer yes or no to each. Every "no" is something a senior designer would flag: 
 5. Are all touch targets at least 44x44, with spacing between them?
 6. Is RTL alignment correct (Hebrew right-aligned, layout mirrored, numbers left-to-right)?
 7. Do arrows keep their physical meaning (right arrow rotates physically right, not mirrored)?
-8. Does the screen match the approved mockup (layout, sizes, colors, copy)?
+8. Layout, hierarchy and copy match the mockup; colors, font sizes and radii come from the tokens?
 9. Are empty, loading and error states designed, not blank or raw error text?
 10. Do all text and icons reach contrast 4.5:1 (check on the dark hero too)? Disabled controls (content `#9aa3b2`) are exempt as inactive components.
 11. Do only tokens from `design-language.md` appear (colors, 12/14/16/20/28 type, 4/8/12/16/24/32 spacing, radii)?
