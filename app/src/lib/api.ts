@@ -11,6 +11,9 @@ export class ApiError extends Error {
 }
 
 const GENERIC_ERROR = 'שגיאת רשת';
+
+/** Hebrew message for any thrown value (server message for ApiError). */
+export const messageOf = (e: unknown): string => (e instanceof ApiError ? e.message : 'שגיאה לא צפויה');
 let base = '';
 
 /** Normalise "192.168.1.20:3000" or a full URL to `http://host:port` (no trailing slash). */

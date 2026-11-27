@@ -3,14 +3,17 @@ import { Camera, ImageIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { WasteType } from '@shared/protocol';
+
 import { BinIcon } from '@/components/brand/BinIcon';
 import { Button } from '@/components/ui/Button';
-import { absoluteUrl, api, ApiError } from '@/lib/api';
+import { absoluteUrl, api, messageOf } from '@/lib/api';
 import { useConnection } from '@/lib/connection';
 import { binColors, colors, radius, space, type } from '@/theme/tokens';
 
 import { ConfirmSheet } from './ConfirmSheet';
 import { Field, Input } from './Field';
+import { FormLoading, FormNotFound } from './FormStatus';
 
 const DENIED = {
   camera: 'אין הרשאה למצלמה. אפשר לאשר בהגדרות המכשיר.',
@@ -24,36 +27,43 @@ export interface WasteFormProps {
 
 /** Add / edit a waste type: photo, name and the bin it goes to. */
 export function WasteForm({ id, onDone }: WasteFormProps) {
-  const bins = useConnection((s) => s.bins);
-  const [name, setName] = useState('');
-  const [binId, setBinId] = useState<number | null>(null);
-  const [savedPhoto, setSavedPhoto] = useState<string | null>(null);
-  const [newPhoto, setNewPhoto] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [originalName, setOriginalName] = useState('');
+  const [loaded, setLoaded] = useState<{ id: number; item: WasteType | null } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (id == null) return;
     let live = true;
     api
       .wasteTypes()
-      .then((all) => {
-        const w = all.find((x) => x.id === id);
-        if (!live || !w) return;
-        setName(w.name);
-        setOriginalName(w.name);
-        setBinId(w.binId);
-        setSavedPhoto(w.photoUrl);
-      })
-      .catch((e) => live && setError(messageOf(e)));
+      .then((all) => live && setLoaded({ id, item: all.find((x) => x.id === id) ?? null }))
+      .catch((e) => live && setLoadError(messageOf(e)));
     return () => {
       live = false;
     };
   }, [id]);
 
-  const effectiveBin = binId ?? bins[0]?.id ?? null;
+  if (id == null) return <WasteFields onDone={onDone} />;
+  if (loadError != null) return <Text style={styles.error}>{loadError}</Text>;
+  if (loaded?.id !== id) return <FormLoading />;
+  if (!loaded.item) return <FormNotFound title="סוג הפסולת לא נמצא" />;
+  return <WasteFields key={id} initial={loaded.item} onDone={onDone} />;
+}
+
+function WasteFields({ initial, onDone }: { initial?: WasteType; onDone: () => void }) {
+  const bins = useConnection((s) => s.bins);
+  const [name, setName] = useState(initial?.name ?? '');
+  const [binId, setBinId] = useState<number | null>(initial?.binId ?? null);
+  const savedPhoto = initial?.photoUrl ?? null;
+  const [newPhoto, setNewPhoto] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const originalName = initial?.name ?? '';
+  // Set once a create succeeded, so a retry after a failed photo upload updates instead of duplicating.
+  const [createdId, setCreatedId] = useState<number | null>(null);
+  const id = initial?.id ?? createdId ?? undefined;
+
+  const effectiveBin = binId ?? (initial ? null : (bins[0]?.id ?? null));
   const photoUri = newPhoto ?? absoluteUrl(savedPhoto);
 
   const pick = async (source: 'camera' | 'gallery') => {
@@ -82,6 +92,7 @@ export function WasteForm({ id, onDone }: WasteFormProps) {
         id == null
           ? await api.createWasteType({ name: trimmed, binId: effectiveBin })
           : await api.updateWasteType(id, { name: trimmed, binId: effectiveBin });
+      setCreatedId(saved.id);
       if (newPhoto) await api.uploadPhoto(saved.id, newPhoto);
       onDone();
     } catch (e) {
@@ -155,7 +166,7 @@ export function WasteForm({ id, onDone }: WasteFormProps) {
       )}
 
       <Button label="שמירה" onPress={save} disabled={busy} />
-      {id != null && <Button label="מחיקה" variant="secondary" onPress={() => setConfirming(true)} disabled={busy} />}
+      {initial && <Button label="מחיקה" variant="secondary" onPress={() => setConfirming(true)} disabled={busy} />}
 
       <ConfirmSheet
         visible={confirming}
@@ -169,7 +180,6 @@ export function WasteForm({ id, onDone }: WasteFormProps) {
   );
 }
 
-export const messageOf = (e: unknown): string => (e instanceof ApiError ? e.message : 'שגיאה לא צפויה');
 
 const styles = StyleSheet.create({
   form: { gap: space.l },

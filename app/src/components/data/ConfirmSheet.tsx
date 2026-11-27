@@ -16,8 +16,8 @@ export interface ConfirmSheetProps {
 /** In-app destructive confirmation as a bottom sheet (never the system Alert). */
 export function ConfirmSheet({ visible, title, confirmLabel, cancelLabel = 'ביטול', busy = false, onConfirm, onCancel }: ConfirmSheetProps) {
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <Pressable style={styles.scrim} onPress={onCancel} accessibilityLabel="סגירה" />
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={busy ? undefined : onCancel}>
+      <Pressable style={styles.scrim} onPress={busy ? undefined : onCancel} accessibilityLabel="סגירה" />
       <View style={styles.sheet}>
         <Text style={styles.title} accessibilityRole="header">
           {title}
@@ -39,7 +39,7 @@ export function ConfirmSheet({ visible, title, confirmLabel, cancelLabel = 'בי
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(11,31,58,0.5)' },
+  scrim: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: colors.card,
     borderTopLeftRadius: radius.control,

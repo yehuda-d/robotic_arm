@@ -151,4 +151,69 @@ describe('editor', () => {
     await flush();
     expect(screen.getByText('שם הפח כבר קיים')).toBeTruthy();
   });
+
+  it('retry after a failed photo upload updates instead of creating a duplicate', async () => {
+    mockParams = { kind: 'waste' };
+    (api.createWasteType as jest.Mock).mockResolvedValue({ ...waste, id: 20, name: 'חדש' });
+    (api.updateWasteType as jest.Mock).mockResolvedValue({ ...waste, id: 20, name: 'חדש' });
+    (api.uploadPhoto as jest.Mock).mockRejectedValueOnce(new ApiError(500, 'העלאה נכשלה')).mockResolvedValue({});
+    picker.requestMediaLibraryPermissionsAsync.mockResolvedValue({ granted: true });
+    picker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///p.jpg' }] });
+    await render(<Editor />);
+    await flush();
+    await fireEvent.changeText(screen.getByPlaceholderText('שם הפסולת'), 'חדש');
+    await fireEvent.press(screen.getByText('בחר מהגלריה'));
+    await flush();
+    await fireEvent.press(screen.getByText('שמירה'));
+    await flush();
+    expect(screen.getByText('העלאה נכשלה')).toBeTruthy();
+    expect(mockBack).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('שמירה'));
+    await flush();
+    expect(api.createWasteType).toHaveBeenCalledTimes(1);
+    expect(api.updateWasteType).toHaveBeenCalledWith(20, { name: 'חדש', binId: 1 });
+    expect(api.uploadPhoto).toHaveBeenCalledTimes(2);
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('edit existing waste prefills and saves with updateWasteType', async () => {
+    mockParams = { kind: 'waste', id: '10' };
+    (api.updateWasteType as jest.Mock).mockResolvedValue(waste);
+    await render(<Editor />);
+    await flush();
+    expect(screen.getByDisplayValue('בקבוק')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('נייר'));
+    await fireEvent.press(screen.getByText('שמירה'));
+    await flush();
+    expect(api.updateWasteType).toHaveBeenCalledWith(10, { name: 'בקבוק', binId: 2 });
+    expect(api.createWasteType).not.toHaveBeenCalled();
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('deleting a waste type calls delete then goes back', async () => {
+    mockParams = { kind: 'waste', id: '10' };
+    (api.deleteWasteType as jest.Mock).mockResolvedValue(undefined);
+    await render(<Editor />);
+    await flush();
+    await fireEvent.press(screen.getByText('מחיקה'));
+    expect(screen.getByText('למחוק את בקבוק?')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('אישור מחיקה'));
+    await flush();
+    expect(api.deleteWasteType).toHaveBeenCalledWith(10);
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('shows not-found for an unknown waste id and loading for bins not yet loaded', async () => {
+    mockParams = { kind: 'waste', id: '99' };
+    const r = await render(<Editor />);
+    await flush();
+    expect(screen.getByText('סוג הפסולת לא נמצא')).toBeTruthy();
+    r.unmount();
+    useConnection.setState({ bins: [] });
+    mockParams = { kind: 'bin', id: '1' };
+    await render(<Editor />);
+    expect(screen.getByLabelText('טוען')).toBeTruthy();
+    await act(async () => useConnection.setState({ bins }));
+    expect(screen.getByDisplayValue('פלסטיק')).toBeTruthy();
+  });
 });

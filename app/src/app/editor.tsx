@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { X } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BinForm } from '@/components/data/BinForm';
 import { Segmented } from '@/components/data/Segmented';
@@ -29,6 +29,7 @@ export default function Editor() {
           <X size={24} color={colors.text} />
         </Pressable>
       </View>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Segmented
           options={[
@@ -45,12 +46,14 @@ export default function Editor() {
           <BinForm key="bin" id={editing ? id : undefined} onDone={done} />
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: space.l },
   title: { fontFamily: type.family.bold, fontSize: type.size.l, color: colors.text },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

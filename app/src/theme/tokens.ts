@@ -29,6 +29,8 @@ export const colors = {
   cameraTo: '#121826',
   cameraIcon: '#8b97ad',
   stop: '#d93025', // stop button and destructive confirmation only
+  shadow: '#102446', // floating-control shadow color (design language: 0 6px 18px at 10%)
+  scrim: 'rgba(11,31,58,0.5)', // modal backdrop (hero-dark at 50%)
 } as const;
 
 /** Joint cards on the dark hero: default and active (moving joint). */

@@ -2,16 +2,16 @@ import { Check } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BIN_PALETTE } from '@shared/protocol';
+import { BIN_PALETTE, type Bin } from '@shared/protocol';
 
 import { Button } from '@/components/ui/Button';
-import { api } from '@/lib/api';
+import { api, messageOf } from '@/lib/api';
 import { useConnection } from '@/lib/connection';
 import { colors, radius, space, type } from '@/theme/tokens';
 
 import { ConfirmSheet } from './ConfirmSheet';
 import { Field, Input } from './Field';
-import { messageOf } from './WasteForm';
+import { FormLoading, FormNotFound } from './FormStatus';
 
 const DEFAULT_CAPACITY = '20';
 
@@ -20,18 +20,31 @@ export interface BinFormProps {
   onDone: () => void;
 }
 
+const COLOR_NAMES = ['כחול', 'צהוב', 'חום', 'ירוק', 'סגול', 'אפור'] as const;
+
 /** Add / edit a bin: name, color from the palette, capacity, empty and delete. */
 export function BinForm({ id, onDone }: BinFormProps) {
-  const bin = useConnection((s) => s.bins.find((b) => b.id === id));
-  const [name, setName] = useState(bin?.name ?? '');
-  const [color, setColor] = useState<string>(bin?.color ?? BIN_PALETTE[0]);
-  const [capacity, setCapacity] = useState(bin ? String(bin.capacity) : DEFAULT_CAPACITY);
+  const bins = useConnection((s) => s.bins);
+  if (id == null) return <BinFields onDone={onDone} />;
+  const bin = bins.find((b) => b.id === id);
+  if (bin) return <BinFields key={id} bin={bin} onDone={onDone} />;
+  // The store fills in once the server connects; an empty list means "not loaded yet".
+  return bins.length === 0 ? <FormLoading /> : <FormNotFound title="הפח לא נמצא" />;
+}
+
+function BinFields({ bin: initial, onDone }: { bin?: Bin; onDone: () => void }) {
+  const id = initial?.id;
+  const live = useConnection((s) => s.bins.find((b) => b.id === id));
+  const bin = live ?? initial;
+  const [name, setName] = useState(initial?.name ?? '');
+  const [color, setColor] = useState<string>(initial?.color ?? BIN_PALETTE[0]);
+  const [capacity, setCapacity] = useState(initial ? String(initial.capacity) : DEFAULT_CAPACITY);
   // The emptyBin response, valid until the live bins:update value moves on.
   const [emptied, setEmptied] = useState<{ from: number | undefined; value: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [originalName] = useState(bin?.name ?? '');
+  const originalName = initial?.name ?? '';
 
   const fill = emptied && emptied.from === bin?.fillPercent ? emptied.value : (bin?.fillPercent ?? 0);
 
@@ -95,11 +108,11 @@ export function BinForm({ id, onDone }: BinFormProps) {
                 testID={`swatch-${c}`}
                 onPress={() => setColor(c)}
                 accessibilityRole="radio"
-                accessibilityLabel={`צבע ${i + 1}`}
+                accessibilityLabel={`צבע ${COLOR_NAMES[i]}`}
                 accessibilityState={{ selected }}
                 style={[styles.swatch, { backgroundColor: c }, selected && styles.swatchSelected]}
               >
-                {selected && <Check size={20} color={colors.card} />}
+                {selected && <Check size={20} color={c === BIN_PALETTE[1] ? colors.navy : colors.card} />}
               </Pressable>
             );
           })}

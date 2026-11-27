@@ -7,11 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Bin, WasteType } from '@shared/protocol';
 
 import { BinIcon } from '@/components/brand/BinIcon';
-import { messageOf } from '@/components/data/WasteForm';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { absoluteUrl, api } from '@/lib/api';
+import { absoluteUrl, api, messageOf } from '@/lib/api';
 import { useConnection } from '@/lib/connection';
 import { binColors, colors, radius, space, type } from '@/theme/tokens';
 
@@ -105,7 +104,7 @@ export default function WasteScreen() {
             const bin = binOf(item.binId);
             const photo = absoluteUrl(item.photoUrl);
             return (
-              <Card onPress={() => router.push(`/editor?kind=waste&id=${item.id}`)} accessibilityLabel={item.name} style={styles.row}>
+              <Card onPress={() => router.push(`/editor?kind=waste&id=${item.id}`)} accessibilityLabel={`${item.name}, פח ${bin?.name ?? 'לא ידוע'}`} style={styles.row}>
                 <View style={styles.thumb}>
                   {photo ? (
                     <Image source={{ uri: photo }} style={styles.thumbImg} accessibilityIgnoresInvertColors />
@@ -187,7 +186,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.navy,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#102446',
+    shadowColor: colors.shadow,
     shadowOpacity: 0.1,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
