@@ -19,6 +19,7 @@ const ERR = {
   invalid: 'הנתונים שנשלחו אינם תקינים',
   notFound: 'לא נמצא',
   binHasTypes: 'בפח הזה יש סוגי פסולת. העבירו אותם לפח אחר קודם.',
+  tooLarge: 'הבקשה גדולה מדי',
   notImage: 'הקובץ אינו תמונה',
   noWasteTypes: 'אין סוגי פסולת להדמיה',
   server: 'שגיאת שרת',
@@ -160,6 +161,10 @@ export function createHttpApp({ db, uploadsDir, onChange }: HttpAppDeps): expres
     if (err instanceof HttpError) return void res.status(err.status).json({ error: err.message });
     if (err instanceof multer.MulterError) return void res.status(400).json({ error: ERR.invalid });
     if (err instanceof SyntaxError) return void res.status(400).json({ error: ERR.invalid });
+    const status = (err as { status?: unknown } | null)?.status;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      return void res.status(status).json({ error: status === 413 ? ERR.tooLarge : ERR.invalid });
+    }
     console.error(err);
     res.status(500).json({ error: ERR.server });
   });

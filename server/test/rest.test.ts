@@ -116,4 +116,44 @@ describe('REST API', () => {
     expect(res.body.count).toBe(0);
     expect(onChange).toHaveBeenCalledWith({ bins: expect.any(Array) });
   });
+
+  it('event photo follows the waste type current photo; stored column stays NULL', async () => {
+    const img = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#888' } })
+      .jpeg()
+      .toBuffer();
+    db.prepare('DELETE FROM waste_types WHERE id != 1').run();
+    const up = await request(app).post('/api/waste-types/1/photo').attach('photo', img, 'a.jpg');
+    const sim = await request(app).post('/api/sort-events/simulate');
+    expect(sim.body.photoUrl).toBe(up.body.photoUrl);
+    const row = db.prepare('SELECT photo_path FROM sort_events WHERE id = ?').get(sim.body.id) as {
+      photo_path: string | null;
+    };
+    expect(row.photo_path).toBeNull();
+    await new Promise((r) => setTimeout(r, 5));
+    const up2 = await request(app).post('/api/waste-types/1/photo').attach('photo', img, 'a.jpg');
+    const list = await request(app).get('/api/sort-events');
+    expect(list.body[0].photoUrl).toBe(up2.body.photoUrl);
+    expect(list.body[0].photoUrl).not.toBe(up.body.photoUrl);
+  });
+
+  it('event of a deleted waste type or bin falls back to a placeholder', async () => {
+    db.prepare(
+      "INSERT INTO sort_events (waste_type_id, bin_id, created_at) VALUES (999, 998, '2026-01-01T00:00:00.000Z')",
+    ).run();
+    const list = await request(app).get('/api/sort-events');
+    expect(list.body[0]).toMatchObject({
+      wasteTypeName: 'נמחק',
+      binName: 'נמחק',
+      binColor: '#6b7588',
+      photoUrl: null,
+    });
+  });
+
+  it('oversized JSON body returns 413 with a Hebrew message', async () => {
+    const res = await request(app)
+      .post('/api/bins')
+      .send({ name: 'x'.repeat(200 * 1024), color: '#2f6fd6' });
+    expect(res.status).toBe(413);
+    expect(res.body.error).toBe('הבקשה גדולה מדי');
+  });
 });

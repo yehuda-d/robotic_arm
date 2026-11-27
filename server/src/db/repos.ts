@@ -125,15 +125,17 @@ interface EventRow {
 }
 const EVENT_SELECT = `
   SELECT e.id, w.name AS waste_type_name, b.name AS bin_name, b.color AS bin_color,
-         e.created_at, e.photo_path
+         e.created_at, COALESCE(e.photo_path, w.photo_path) AS photo_path
   FROM sort_events e
   LEFT JOIN waste_types w ON w.id = e.waste_type_id
   LEFT JOIN bins b ON b.id = e.bin_id`;
+const DELETED_NAME = 'נמחק';
+const DELETED_COLOR = '#6b7588';
 const toEvent = (r: EventRow): SortEventView => ({
   id: r.id,
-  wasteTypeName: r.waste_type_name ?? '',
-  binName: r.bin_name ?? '',
-  binColor: r.bin_color ?? '',
+  wasteTypeName: r.waste_type_name ?? DELETED_NAME,
+  binName: r.bin_name ?? DELETED_NAME,
+  binColor: r.bin_color ?? DELETED_COLOR,
   createdAt: r.created_at,
   photoUrl: photoUrl(r.photo_path),
 });
@@ -150,7 +152,7 @@ export function simulateSortEvent(db: Database): SortEventView | undefined {
     if (!wt) return undefined;
     const info = db
       .prepare('INSERT INTO sort_events (waste_type_id, bin_id, created_at, photo_path) VALUES (?, ?, ?, ?)')
-      .run(wt.id, wt.bin_id, new Date().toISOString(), wt.photo_path);
+      .run(wt.id, wt.bin_id, new Date().toISOString(), null);
     db.prepare('UPDATE bins SET count = count + 1 WHERE id = ?').run(wt.bin_id);
     const row = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(info.lastInsertRowid) as EventRow;
     return toEvent(row);
