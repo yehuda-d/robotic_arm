@@ -8,7 +8,7 @@ Source of truth: spec section 7 (`docs/superpowers/specs/2026-11-27-sortarm-app-
 - `.superpowers/brainstorm/717-1795777720/content/dashboard-directions.html` (Home "combined" direction)
 
 ## Mockups versus tokens
-Mockups are 320px sketches. Tokens win on exact font sizes and radii; mockups win on layout, hierarchy and colors.
+Mockups are 320px sketches. Tokens win on colors, exact font sizes and radii; mockups are authoritative for layout and hierarchy only. Any mockup color that is not a token maps to the nearest token. In particular: `#6b7588` used as text, labels or inactive tabs in the mockups (manual-control-v2.html legend, dashboard tab bar) maps to text-muted `#5a6476`; `#4fd1c5` maps to teal `#3fd0c0`.
 
 ## Colors
 | Token | Value | Use |
