@@ -51,6 +51,7 @@ describe('ArmCore', () => {
     const t = baseTo120(c);
     c.handle({ type: 'home' }, t);
     expect(Math.abs((c.tick(t + 500).base as number) - 97.5)).toBeLessThanOrEqual(0.5);
+    c.handle({ type: 'ping' }, t + 600);
     c.handle({ type: 'ping' }, t + 900);
     expect(c.tick(t + 1000)).toMatchObject({ mode: 'ready', base: 80 });
   });
