@@ -7,3 +7,5 @@
 # Machine-specific: paths and COM port of one computer
 *.code-workspace
 .vscode/tasks.json
+
+.superpowers/
