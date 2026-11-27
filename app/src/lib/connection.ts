@@ -88,7 +88,6 @@ export const useConnection = create<ConnectionStore>((set, get) => {
       const s: AppSocket = io(url, { transports: ['websocket'], reconnection: true });
       socket = s;
       armUnreachableTimer(s);
-      let loaded = false;
 
       s.on('connect', () => {
         if (unreachableTimer) clearTimeout(unreachableTimer);
@@ -101,15 +100,12 @@ export const useConnection = create<ConnectionStore>((set, get) => {
             if (socket === s) set({ latencyMs: Date.now() - t0 });
           });
         }, PING_EVERY_MS);
-        if (!loaded) {
-          loaded = true;
-          loadInitial(s);
-        }
+        loadInitial(s);
       });
       s.on('disconnect', () => {
         if (pingTimer) clearInterval(pingTimer);
         pingTimer = null;
-        set({ server: 'connecting', armOnline: false, latencyMs: null });
+        set({ server: 'connecting', armOnline: false, latencyMs: null, control: 'free' });
         armUnreachableTimer(s);
       });
       s.on('arm:state', (arm) => set({ arm }));

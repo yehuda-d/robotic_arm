@@ -36,8 +36,8 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockSockets.length = 0;
   (io as jest.Mock).mockClear();
-  (api.bins as jest.Mock).mockResolvedValue([]);
-  (api.sortEvents as jest.Mock).mockResolvedValue([]);
+  (api.bins as jest.Mock).mockReset().mockResolvedValue([]);
+  (api.sortEvents as jest.Mock).mockReset().mockResolvedValue([]);
   useConnection.setState(initial, true);
 });
 afterEach(() => {
@@ -97,7 +97,7 @@ describe('connection store', () => {
     expect(useConnection.getState().history.map((h) => h.id)).toEqual([2, 1]);
   });
 
-  it('loads bins and last 5 events on first connect', async () => {
+  it('loads bins and last 5 events on connect', async () => {
     const bins = [{ id: 1, name: 'a', color: '#fff', capacity: 5, count: 0, fillPercent: 0, slot: null }];
     (api.bins as jest.Mock).mockResolvedValue(bins);
     useConnection.getState().connect('a:1');
@@ -106,6 +106,29 @@ describe('connection store', () => {
     await Promise.resolve();
     expect(api.sortEvents).toHaveBeenCalledWith(5);
     expect(useConnection.getState().bins).toEqual(bins);
+  });
+
+  it('refetches bins and history on every socket connect, not only the first', async () => {
+    useConnection.getState().connect('a:1');
+    last().fire('connect');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(api.bins).toHaveBeenCalledTimes(1);
+    last().fire('disconnect');
+    last().fire('connect');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(api.bins).toHaveBeenCalledTimes(2);
+    expect(api.sortEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it('resets control to free on disconnect', () => {
+    useConnection.getState().connect('a:1');
+    last().fire('connect');
+    last().fire('control:status', { status: 'mine' });
+    expect(useConnection.getState().control).toBe('mine');
+    last().fire('disconnect');
+    expect(useConnection.getState().control).toBe('free');
   });
 
   it('measures latency from net:ping every 2s', () => {
