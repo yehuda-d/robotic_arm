@@ -13,7 +13,12 @@ export interface CardProps {
 
 /** White list card on the light background: radius 12, 1px hairline, no shadow (shadows are for floating controls). */
 export function Card({ children, onPress, accessibilityLabel, style }: CardProps) {
-  if (!onPress) return <View style={[styles.card, style]}>{children}</View>;
+  if (!onPress)
+    return (
+      <View accessible={accessibilityLabel != null} accessibilityLabel={accessibilityLabel} style={[styles.card, style]}>
+        {children}
+      </View>
+    );
   return (
     <Pressable
       onPress={onPress}

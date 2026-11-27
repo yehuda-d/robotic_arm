@@ -8,13 +8,14 @@ export interface JointChipProps {
   /** The joint that is moving right now. */
   active?: boolean;
   kind?: 'angle' | 'gripper';
+  /** Gripper state; when omitted the gripper value shows — rather than guessing. */
   gripperOpen?: boolean;
 }
 
-/** Text shown for a joint value: whole degrees, the gripper state, or released. */
+/** Text shown for a joint value: whole degrees, the gripper state (— when unknown), or released. */
 export function jointValue(angle: number | null, kind: 'angle' | 'gripper', gripperOpen?: boolean): string {
   if (angle == null) return 'משוחרר';
-  if (kind === 'gripper') return gripperOpen ? 'פתוחה' : 'סגורה';
+  if (kind === 'gripper') return gripperOpen == null ? '—' : gripperOpen ? 'פתוחה' : 'סגורה';
   return `${Math.round(angle)}°`;
 }
 

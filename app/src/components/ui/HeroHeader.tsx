@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -23,17 +23,19 @@ export interface HeroHeaderProps {
  */
 export function HeroHeader({ title, leading, right, children }: HeroHeaderProps) {
   const insets = useSafeAreaInsets();
+  // Unique per instance (two heroes may be mounted in a stack); SVG ids must not contain ':'.
+  const gradientId = `hero${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
     <View style={[styles.hero, { paddingTop: insets.top + space.m }]}>
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
         <Defs>
-          <RadialGradient id="hero" cx="0.85" cy="0" rx="1.2" ry="0.9" fx="0.85" fy="0" gradientUnits="objectBoundingBox">
+          <RadialGradient id={gradientId} cx="0.85" cy="0" rx="1.2" ry="0.9" fx="0.85" fy="0" gradientUnits="objectBoundingBox">
             <Stop offset="0" stopColor={colors.heroFrom} />
             <Stop offset="0.55" stopColor={colors.heroMid} />
             <Stop offset="1" stopColor={colors.heroTo} />
           </RadialGradient>
         </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#hero)" />
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradientId})`} />
       </Svg>
       <View style={styles.bar}>
         {leading}
@@ -62,5 +64,5 @@ const styles = StyleSheet.create({
   },
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 44 },
   title: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
-  titleText: { fontFamily: type.family.bold, fontSize: type.size.l, color: colors.card, textAlign: 'left' },
+  titleText: { fontFamily: type.family.bold, fontSize: type.size.l, color: colors.card },
 });

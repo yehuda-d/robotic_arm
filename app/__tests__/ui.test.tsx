@@ -219,3 +219,43 @@ describe('BinCard tile', () => {
     expect(screen.getByTestId('bin-bar-fill')).toHaveStyle({ width: '35%' });
   });
 });
+
+describe('review fixes', () => {
+  it('JointChip gripper shows — when gripperOpen is unknown', async () => {
+    await render(<JointChip label="תפסנית" angle={40} kind="gripper" />);
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.queryByText('סגורה')).toBeNull();
+  });
+
+  it('BinCard without onPress keeps its accessibility label', async () => {
+    await render(<BinCard bin={bin} />);
+    expect(screen.getByLabelText('נייר, מלא 35 אחוז')).toBeTruthy();
+  });
+
+  it('text uses natural (RTL-aware) alignment, never physical left/right', async () => {
+    await render(
+      <>
+        <BinCard bin={bin} />
+        <HeroHeader title="בית" />
+      </>,
+    );
+    for (const t of ['נייר', '35%', 'בית']) {
+      expect(screen.getByText(t)).not.toHaveStyle({ textAlign: 'left' });
+      expect(screen.getByText(t)).not.toHaveStyle({ textAlign: 'right' });
+    }
+  });
+
+  it('HeroHeader gradient id is unique per instance', async () => {
+    await render(
+      <>
+        <HeroHeader title="א" />
+        <HeroHeader title="ב" />
+      </>,
+    );
+    const ids = hostNodes()
+      .filter((n) => n.type === 'RNSVGRadialGradient')
+      .map((n) => n.props.name);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+});
