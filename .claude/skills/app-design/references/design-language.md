@@ -7,6 +7,9 @@ Source of truth: spec section 7 (`docs/superpowers/specs/2026-11-27-sortarm-app-
 - `.superpowers/brainstorm/717-1795777720/content/manual-control-v2.html` (manual control, idle and pressing-right states; the screen must match it exactly)
 - `.superpowers/brainstorm/717-1795777720/content/dashboard-directions.html` (Home "combined" direction)
 
+## Mockups versus tokens
+Mockups are 320px sketches. Tokens win on exact font sizes and radii; mockups win on layout, hierarchy and colors.
+
 ## Colors
 | Token | Value | Use |
 |---|---|---|
@@ -15,7 +18,7 @@ Source of truth: spec section 7 (`docs/superpowers/specs/2026-11-27-sortarm-app-
 | hero-mid | `#0f2a4c` | gradient mid (from mockup) |
 | hero-bright | `#1d5590` | gradient light corner |
 | teal | `#3fd0c0` | accent, active wedge, connected dot |
-| teal-dark | `#21a99a` | accent on light backgrounds |
+| teal-dark | `#21a99a` | fills and icons only; never text on light backgrounds (use `#0f7f72` for teal text on light) |
 | teal-text-on-light | `#0f7f72` | open-gripper label, "rotating" hint (from mockup) |
 | teal-tint | `#e3f6f3`, border `#b9e8e1` | open-gripper button fill (from mockup) |
 | teal-on-dark | `#7ff0e2` | connection pill text on hero (from mockup) |
@@ -24,7 +27,9 @@ Source of truth: spec section 7 (`docs/superpowers/specs/2026-11-27-sortarm-app-
 | hairline | `#e1e6ee` | inset 1px borders on white (from mockup) |
 | segmented-track | `#e2e7ef` | segmented control track (from mockup) |
 | text | `#152033` | primary text on light (from mockup) |
-| text-muted | `#6b7588` / `#5a6476` | secondary text on light |
+| text-muted | `#5a6476` | secondary text on light, everywhere (at least 4.5:1 on `#eef1f6`); `#6b7588` is reserved for the grey bin |
+| disabled-fill | `#e2e7ef` | disabled control fill (no opacity tricks) |
+| disabled-content | `#9aa3b2` | disabled icon and text color (opacity is not used for disabled) |
 | camera-placeholder | `#1a2233` to `#121826`, icon `#8b97ad` | camera area (from mockup) |
 | stop-red | `#d93025` | stop button (and destructive confirmation) only |
 
@@ -34,8 +39,11 @@ Source of truth: spec section 7 (`docs/superpowers/specs/2026-11-27-sortarm-app-
 | blue | `#2f6fd6` |
 | yellow | `#f2b705` |
 | brown | `#9a6238` |
+| green | `#2e9e5b` |
+| purple | `#7a5af5` |
+| grey | `#6b7588` |
 
-Never use these for buttons, links, charts, status or decoration. Bin chips, bin illustrations, bin progress bars and a waste item's bin tag are the only places they appear.
+Never use these for buttons, links, charts, status or decoration (muted text is `#5a6476`, not the grey bin color). Bin chips, bin illustrations, bin progress bars and a waste item's bin tag are the only places they appear.
 
 ## Hero gradient
 Dark header on Home and Manual control (from mockup):
@@ -58,7 +66,7 @@ In React Native use an SVG gradient approximating it (light corner top-right, fa
 
 ## Components seen in the mockups
 - Connection pill: teal dot with 3px halo, text "מחובר · 18ms", teal-on-dark text on 14% teal fill, 1px 28% teal border.
-- Joint card (4 across: base, right, left, gripper): label 12 muted, value monospace; `on` state (the moving joint) = 16% teal fill and teal border.
+- Joint card on the dark hero (4 across: base, right, left, gripper): label 12, value monospace. Default fill `rgba(255,255,255,.07)` with border `rgba(255,255,255,.1)`; active (moving joint) fill `rgba(63,208,192,.16)` with border `#3fd0c0`.
 - D-pad: white circle 186, wedges 58, active wedge teal with 6px 18% halo and dark arrow; center home button navy circle 60.
 - Rocker (forward/back): white stadium 64x186.
 - Gripper buttons: two equal buttons, open (teal-tint) and close (navy).

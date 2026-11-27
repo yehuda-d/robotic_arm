@@ -3,7 +3,7 @@
 Answer yes or no to each. Every "no" is something a senior designer would flag: fix it before calling the screen done, then re-run the list.
 
 1. State visible at 1m: can connection and arm state be read from a meter away (size, contrast, not color alone)?
-2. Offline: is every control disabled and visibly gray when disconnected, with the "הזרוע לא מחוברת" banner shown?
+2. Offline: is every control disabled and visibly gray when disconnected (fill `#e2e7ef`, content `#9aa3b2`, no opacity), with the "הזרוע לא מחוברת" banner shown?
 3. Is the stop button always visible, red `#d93025`, and large enough?
 4. Is the angle font monospace, with a degree sign, and unchanging in width?
 5. Are all touch targets at least 44x44, with spacing between them?
