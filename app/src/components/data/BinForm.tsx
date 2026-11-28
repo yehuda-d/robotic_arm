@@ -164,5 +164,5 @@ const styles = StyleSheet.create({
   swatchSelected: { borderWidth: 3, borderColor: colors.navy },
   fillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.m },
   fillText: { fontFamily: type.family.semibold, fontSize: type.size.m, color: colors.text },
-  error: { fontFamily: type.family.semibold, fontSize: type.size.s, color: colors.stop, textAlign: 'right' },
+  error: { fontFamily: type.family.semibold, fontSize: type.size.s, color: colors.stop },
 });

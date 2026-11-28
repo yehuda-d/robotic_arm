@@ -15,12 +15,12 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 /** Text input on a white card with a hairline border (RTL, right-aligned). */
 export function Input(props: TextInputProps) {
-  return <TextInput placeholderTextColor={colors.muted} textAlign="right" {...props} style={[styles.input, props.style]} />;
+  return <TextInput placeholderTextColor={colors.muted} {...props} style={[styles.input, props.style]} />;
 }
 
 const styles = StyleSheet.create({
   field: { gap: space.s },
-  label: { fontFamily: type.family.semibold, fontSize: type.size.s, color: colors.text, textAlign: 'right' },
+  label: { fontFamily: type.family.semibold, fontSize: type.size.s, color: colors.text },
   input: {
     minHeight: 44,
     backgroundColor: colors.card,

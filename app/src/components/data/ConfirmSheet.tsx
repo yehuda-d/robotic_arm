@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
     paddingBottom: space.xl,
     gap: space.l,
   },
-  title: { fontFamily: type.family.bold, fontSize: type.size.l, color: colors.text, textAlign: 'right' },
+  title: { fontFamily: type.family.bold, fontSize: type.size.l, color: colors.text },
   actions: { flexDirection: 'row', gap: space.s },
   flex: { flex: 1 },
 });

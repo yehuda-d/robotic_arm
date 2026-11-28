@@ -70,7 +70,7 @@ export default function WasteScreen() {
             placeholder="חיפוש פסולת…"
             placeholderTextColor={colors.muted}
             accessibilityLabel="חיפוש פסולת"
-            textAlign="right"
+           
             style={styles.searchInput}
           />
         </View>
@@ -145,7 +145,7 @@ const Gap = () => <View style={{ height: space.s }} />;
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: space.l, paddingBottom: space.m, gap: space.m },
-  title: { fontFamily: type.family.bold, fontSize: type.size.l, color: colors.text, textAlign: 'right' },
+  title: { fontFamily: type.family.bold, fontSize: type.size.l, color: colors.text },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
   },
   thumbImg: { width: '100%', height: '100%' },
   body: { flex: 1, gap: space.xs },
-  name: { fontFamily: type.family.semibold, fontSize: type.size.m, color: colors.text, textAlign: 'right' },
+  name: { fontFamily: type.family.semibold, fontSize: type.size.m, color: colors.text },
   tag: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   dot: { width: 12, height: 12, borderRadius: 6 },
   tagText: { fontFamily: type.family.regular, fontSize: type.size.s, color: colors.muted },

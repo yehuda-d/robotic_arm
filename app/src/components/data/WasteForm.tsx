@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
   },
   photoImg: { width: '100%', height: '100%' },
   photoActions: { flex: 1, gap: space.s },
-  hint: { fontFamily: type.family.regular, fontSize: type.size.s, color: colors.muted, textAlign: 'right' },
+  hint: { fontFamily: type.family.regular, fontSize: type.size.s, color: colors.muted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   chip: {
     minHeight: 44,
@@ -214,5 +214,5 @@ const styles = StyleSheet.create({
   dot: { width: 12, height: 12, borderRadius: 6 },
   chipText: { fontFamily: type.family.regular, fontSize: type.size.s, color: colors.text },
   chipTextSelected: { fontFamily: type.family.semibold },
-  error: { fontFamily: type.family.semibold, fontSize: type.size.s, color: colors.stop, textAlign: 'right' },
+  error: { fontFamily: type.family.semibold, fontSize: type.size.s, color: colors.stop },
 });
