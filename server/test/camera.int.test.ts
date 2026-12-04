@@ -166,12 +166,19 @@ describe('camera hub e2e', () => {
   });
 
   test('garbage from the camera is ignored', async () => {
+    const { statuses } = statusClient();
     const cam = await connectCam();
+    await until(() => statuses.some((s) => s.online));
     cam.ws.send('hello');
     cam.ws.send(Buffer.from([1, 2, 3, 4]));
-    cam.ws.send(Buffer.alloc(600 * 1024, 0xff));
     await sleep(300);
+    // connection still open: nothing was accepted as a frame
+    expect(cam.ws.readyState).toBe(WebSocket.OPEN);
     expect((await get('/camera/snapshot')).status).toBe(404);
+    expect(statuses[statuses.length - 1].online).toBe(true);
+    // oversize message: ws drops the connection, server stays up
+    cam.ws.send(Buffer.alloc(600 * 1024, 0xff));
+    await until(() => cam.ws.readyState === WebSocket.CLOSED);
     expect((await get('/api/bins')).status).toBe(200);
   });
 
