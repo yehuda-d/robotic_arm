@@ -10,10 +10,12 @@ import { ArmGateway } from './arm/armGateway';
 import { ControlLock } from './control/controlLock';
 import { openDb } from './db/db';
 import { CameraHub } from './camera/cameraHub';
+import { startSimCamera } from './camera/simCamera';
 import { createHttpApp } from './http/app';
 import { attachSocket } from './realtime/socket';
 import { config, DEFAULT_LIMITS } from './config';
 import type { ClientToServerEvents, ServerToClientEvents } from '../../shared/protocol';
+import { CAMERA_PATHS } from '../../shared/protocol';
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -40,7 +42,9 @@ export async function startServer(
   let io: Server<ClientToServerEvents, ServerToClientEvents> | null = null;
   let httpServer: http.Server | null = null;
   let camera: CameraHub | null = null;
+  let simCamera: { close(): Promise<void> } | null = null;
   const closeAll = async (): Promise<void> => {
+    await simCamera?.close();
     await camera?.close();
     httpServer?.closeAllConnections(); // open MJPEG viewers / keep-alive sockets would stall close()
     if (io) await io.close(); // also closes the http server it is attached to
@@ -81,6 +85,7 @@ export async function startServer(
       httpServer!.listen(cfg.httpPort, () => resolve());
     });
     const httpPort = (httpServer.address() as net.AddressInfo).port;
+    if (cfg.camMode === 'sim') simCamera = await startSimCamera(`ws://127.0.0.1:${httpPort}${CAMERA_PATHS.ingest}`);
     return { httpUrl: `http://127.0.0.1:${httpPort}`, mqttUrl, close: closeAll };
   } catch (err) {
     await closeAll();
@@ -102,7 +107,7 @@ if (require.main === module) {
     .then(() => {
       const ip = lanIp();
       console.log(
-        `SortArm server: http://${ip}:${config.httpPort} · MQTT ${ip}:${config.mqttPort} · arm: ${config.armMode}`,
+        `SortArm server: http://${ip}:${config.httpPort} · MQTT ${ip}:${config.mqttPort} · arm: ${config.armMode} · cam: ${config.camMode}`,
       );
     })
     .catch((err) => {
