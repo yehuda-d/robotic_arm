@@ -9,6 +9,7 @@ import { startSimArm, type SimArm } from './arm/simArm';
 import { ArmGateway } from './arm/armGateway';
 import { ControlLock } from './control/controlLock';
 import { openDb } from './db/db';
+import { CameraHub } from './camera/cameraHub';
 import { createHttpApp } from './http/app';
 import { attachSocket } from './realtime/socket';
 import { config, DEFAULT_LIMITS } from './config';
@@ -38,7 +39,10 @@ export async function startServer(
   let db: ReturnType<typeof openDb> | null = null;
   let io: Server<ClientToServerEvents, ServerToClientEvents> | null = null;
   let httpServer: http.Server | null = null;
+  let camera: CameraHub | null = null;
   const closeAll = async (): Promise<void> => {
+    await camera?.close();
+    httpServer?.closeAllConnections(); // open MJPEG viewers / keep-alive sockets would stall close()
     if (io) await io.close(); // also closes the http server it is attached to
     if (httpServer?.listening) await new Promise<void>((r) => httpServer!.close(() => r()));
     if (gateway) await gateway.close();
@@ -54,9 +58,15 @@ export async function startServer(
     const lock = new ControlLock();
 
     httpServer = http.createServer();
-    io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, { cors: { origin: '*' } });
+    io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+      cors: { origin: '*' },
+      destroyUpgrade: false, // keep the camera ingest upgrade alive
+    });
+    camera = new CameraHub();
+    camera.attach(httpServer);
     const app = createHttpApp({
       db,
+      camera,
       uploadsDir: cfg.uploadsDir,
       onChange: ({ bins, event }) => {
         if (bins) io!.emit('bins:update', bins);
@@ -64,7 +74,7 @@ export async function startServer(
       },
     });
     httpServer.on('request', app);
-    attachSocket(io, gateway, lock);
+    attachSocket(io, gateway, lock, camera);
 
     await new Promise<void>((resolve, reject) => {
       httpServer!.once('error', reject);

@@ -67,6 +67,16 @@ export interface SortEventView {
 export const BIN_PALETTE = ['#2f6fd6', '#f2b705', '#9a6238', '#2e9e5b', '#7a5af5', '#6b7588'] as const;
 
 export type ControlStatus = 'mine' | 'free' | 'other';
+export interface CameraStatus {
+  online: boolean;
+  fps: number;
+}
+export const CAMERA_PATHS = {
+  ingest: '/camera/ingest',
+  stream: '/camera/stream',
+  snapshot: '/camera/snapshot',
+} as const;
+
 export interface ServerToClientEvents {
   'arm:state': (s: ArmState) => void;
   'arm:connection': (c: { online: boolean }) => void;
@@ -74,6 +84,7 @@ export interface ServerToClientEvents {
   'control:status': (c: { status: ControlStatus }) => void;
   'bins:update': (b: Bin[]) => void;
   'history:new': (e: SortEventView) => void;
+  'camera:status': (c: CameraStatus) => void;
 }
 export interface ClientToServerEvents {
   'arm:jog': (j: { joint: JogJoint; dir: 1 | -1; speed: Speed }) => void;

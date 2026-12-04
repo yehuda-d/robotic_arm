@@ -11,6 +11,7 @@ export const config = {
   httpPort: 3000,
   mqttPort: 1883,
   armMode: process.env.ARM_MODE ?? 'sim',
+  camMode: process.env.CAM_MODE ?? 'sim',
   dbPath: 'data/sortarm.db',
   uploadsDir: 'uploads',
 };
