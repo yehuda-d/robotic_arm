@@ -85,7 +85,13 @@ export async function startServer(
       httpServer!.listen(cfg.httpPort, () => resolve());
     });
     const httpPort = (httpServer.address() as net.AddressInfo).port;
-    if (cfg.camMode === 'sim') simCamera = await startSimCamera(`ws://127.0.0.1:${httpPort}${CAMERA_PATHS.ingest}`);
+    if (cfg.camMode === 'sim') {
+      try {
+        simCamera = await startSimCamera(`ws://127.0.0.1:${httpPort}${CAMERA_PATHS.ingest}`);
+      } catch (e) {
+        console.warn('sim camera failed to start, continuing with the camera offline:', e);
+      }
+    }
     return { httpUrl: `http://127.0.0.1:${httpPort}`, mqttUrl, close: closeAll };
   } catch (err) {
     await closeAll();
