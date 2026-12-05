@@ -93,7 +93,7 @@
 3. מריצים `pio run -e cam -t upload`. ב-Serial Monitor אמורות להופיע השורות `WiFi: connected`, `CAM: connected` ואז `CAM: streaming` (ברגע שיש צופה באפליקציה).
 4. בשרת: `cd server` ואז `$env:CAM_MODE='real'; npm run dev`. בלי `CAM_MODE` השרת מריץ מצלמה מדומה (320×240, 10 פריימים בשנייה, עם שעון), ואפשר לפתח את האפליקציה בלי חומרה.
 
-אפשר לבדוק בדפדפן: `http://<IP>:3000/camera/stream` (וידאו) ו-`http://<IP>:3000/camera/snapshot` (תמונה אחת).
+אפשר לבדוק בדפדפן: `http://<IP>:3000/camera/stream` (וידאו) ו-`http://<IP>:3000/camera/snapshot` (תמונה אחת, אחרי שמישהו צפה בשידור).
 
 ## מצב נוכחי ובעיות פתוחות
 

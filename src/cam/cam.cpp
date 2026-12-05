@@ -150,6 +150,8 @@ void setup() {
   webSocket.begin(MQTT_HOST, SERVER_HTTP_PORT, INGEST_PATH);
   webSocket.onEvent(onWebSocketEvent);
   webSocket.setReconnectInterval(RECONNECT_MS);
+  // דופק: ping כל 2 שניות, ניתוק אם אין pong תוך 3 שניות פעמיים רצוף
+  webSocket.enableHeartbeat(2000, 3000, 2);
 }
 
 void loop() {
@@ -159,4 +161,6 @@ void loop() {
     lastFrameMs = millis();
     sendFrame();
   }
+  // כשלא משדרים אין צורך להסתובב ללא הפסקה
+  if (!streaming) delay(1);
 }
