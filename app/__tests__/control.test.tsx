@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 
 import type { ArmState } from '@shared/protocol';
 
 import ControlScreen from '@/app/(tabs)/control';
+import { setApiBase } from '@/lib/api';
 import { useConnection } from '@/lib/connection';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -11,8 +13,11 @@ jest.mock('expo-router', () => ({
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   useFocusEffect: (cb: () => void) => require('react').useEffect(cb, []),
 }));
-jest.mock('react-native-webview', () => ({ WebView: () => null }));
-jest.mock('react-native-webview', () => ({ WebView: () => null }));
+jest.mock('react-native-webview', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+  return { WebView: () => <View testID="webview" /> };
+});
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   ImpactFeedbackStyle: { Light: 'light' },
@@ -212,5 +217,23 @@ describe('ControlScreen', () => {
     await renderScreen();
     expect(screen.getByText('המצלמה לא מחוברת')).toBeTruthy();
     expect(screen.getByText('CAM · OFF')).toBeTruthy();
+  });
+
+  it('closes the camera stream when the app goes to the background and reopens it on return', async () => {
+    const handlers: ((s: string) => void)[] = []; // useHoldToJog also listens, so keep every listener
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => {
+      handlers.push(h);
+      return { remove: jest.fn() };
+    }) as never);
+    setApiBase('http://192.168.1.20:3000');
+    Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true, writable: true }); // the RN jest setup mocks it with a function
+    useConnection.setState({ camera: { online: true, fps: 12 } });
+    await renderScreen();
+    expect(screen.getByTestId('webview')).toBeTruthy();
+    await act(async () => handlers.forEach((h) => h('background')));
+    expect(screen.queryByTestId('webview')).toBeNull();
+    await act(async () => handlers.forEach((h) => h('active')));
+    expect(screen.getByTestId('webview')).toBeTruthy();
+    jest.restoreAllMocks();
   });
 });

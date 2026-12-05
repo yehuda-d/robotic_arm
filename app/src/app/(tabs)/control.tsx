@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { ArmLimits, ArmState, Speed } from '@shared/protocol';
 
@@ -56,6 +56,12 @@ export default function ControlScreen() {
   const send = useConnection((s) => s.send);
   const [speed, setSpeed] = useState<Speed>('normal');
   const [focused, setFocused] = useState(false);
+  // Locking the phone or switching apps does not blur the screen, so track AppState too.
+  const [appState, setAppState] = useState<string>(AppState.currentState ?? 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', setAppState);
+    return () => sub.remove();
+  }, []);
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
@@ -139,7 +145,7 @@ export default function ControlScreen() {
           </View>
         ) : null}
 
-        <CameraView status={camera} serverConnected={server === 'connected'} active={focused} />
+        <CameraView status={camera} serverConnected={server === 'connected'} active={focused && appState === 'active'} />
 
         <View style={styles.ctrl}>
           <DPad
