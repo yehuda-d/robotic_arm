@@ -4,6 +4,7 @@ import type {
   ArmLimits,
   ArmState,
   Bin,
+  CameraStatus,
   ClientToServerEvents,
   ControlStatus,
   ServerToClientEvents,
@@ -25,6 +26,7 @@ interface ConnectionStore {
   arm: ArmState | null;
   limits: ArmLimits | null;
   control: ControlStatus;
+  camera: CameraStatus;
   bins: Bin[];
   history: SortEventView[];
   connect(url: string): void;
@@ -36,6 +38,8 @@ type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 let socket: AppSocket | null = null;
 let unreachableTimer: ReturnType<typeof setTimeout> | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
+
+const NO_CAMERA: CameraStatus = { online: false, fps: 0 };
 
 const clearTimers = (): void => {
   if (unreachableTimer) clearTimeout(unreachableTimer);
@@ -69,6 +73,7 @@ export const useConnection = create<ConnectionStore>((set, get) => {
     arm: null,
     limits: null,
     control: 'free',
+    camera: NO_CAMERA,
     bins: [],
     history: [],
 
@@ -79,11 +84,11 @@ export const useConnection = create<ConnectionStore>((set, get) => {
 
       const url = normalizeServerUrl(input);
       if (!url) {
-        set({ server: 'no-server', armOnline: false, latencyMs: null });
+        set({ server: 'no-server', armOnline: false, latencyMs: null, camera: NO_CAMERA });
         return;
       }
       setApiBase(url);
-      set({ server: 'connecting', armOnline: false, latencyMs: null });
+      set({ server: 'connecting', armOnline: false, latencyMs: null, camera: NO_CAMERA });
 
       const s: AppSocket = io(url, { transports: ['websocket'], reconnection: true });
       socket = s;
@@ -105,13 +110,14 @@ export const useConnection = create<ConnectionStore>((set, get) => {
       s.on('disconnect', () => {
         if (pingTimer) clearInterval(pingTimer);
         pingTimer = null;
-        set({ server: 'connecting', armOnline: false, latencyMs: null, control: 'free' });
+        set({ server: 'connecting', armOnline: false, latencyMs: null, control: 'free', camera: NO_CAMERA });
         armUnreachableTimer(s);
       });
       s.on('arm:state', (arm) => set({ arm }));
       s.on('arm:connection', ({ online }) => set({ armOnline: online }));
       s.on('arm:limits', (limits) => set({ limits }));
       s.on('control:status', ({ status }) => set({ control: status }));
+      s.on('camera:status', (camera) => set({ camera }));
       s.on('bins:update', (bins) => set({ bins }));
       s.on('history:new', (e) => set((st) => ({ history: [e, ...st.history].slice(0, HISTORY_LIMIT) })));
     },

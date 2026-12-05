@@ -9,10 +9,13 @@ import { startSimArm, type SimArm } from './arm/simArm';
 import { ArmGateway } from './arm/armGateway';
 import { ControlLock } from './control/controlLock';
 import { openDb } from './db/db';
+import { CameraHub } from './camera/cameraHub';
+import { startSimCamera } from './camera/simCamera';
 import { createHttpApp } from './http/app';
 import { attachSocket } from './realtime/socket';
 import { config, DEFAULT_LIMITS } from './config';
 import type { ClientToServerEvents, ServerToClientEvents } from '../../shared/protocol';
+import { CAMERA_PATHS } from '../../shared/protocol';
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -38,7 +41,12 @@ export async function startServer(
   let db: ReturnType<typeof openDb> | null = null;
   let io: Server<ClientToServerEvents, ServerToClientEvents> | null = null;
   let httpServer: http.Server | null = null;
+  let camera: CameraHub | null = null;
+  let simCamera: { close(): Promise<void> } | null = null;
   const closeAll = async (): Promise<void> => {
+    await simCamera?.close();
+    await camera?.close();
+    httpServer?.closeAllConnections(); // open MJPEG viewers / keep-alive sockets would stall close()
     if (io) await io.close(); // also closes the http server it is attached to
     if (httpServer?.listening) await new Promise<void>((r) => httpServer!.close(() => r()));
     if (gateway) await gateway.close();
@@ -54,9 +62,15 @@ export async function startServer(
     const lock = new ControlLock();
 
     httpServer = http.createServer();
-    io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, { cors: { origin: '*' } });
+    io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+      cors: { origin: '*' },
+      destroyUpgrade: false, // keep the camera ingest upgrade alive
+    });
+    camera = new CameraHub();
+    camera.attach(httpServer);
     const app = createHttpApp({
       db,
+      camera,
       uploadsDir: cfg.uploadsDir,
       onChange: ({ bins, event }) => {
         if (bins) io!.emit('bins:update', bins);
@@ -64,13 +78,20 @@ export async function startServer(
       },
     });
     httpServer.on('request', app);
-    attachSocket(io, gateway, lock);
+    attachSocket(io, gateway, lock, camera);
 
     await new Promise<void>((resolve, reject) => {
       httpServer!.once('error', reject);
       httpServer!.listen(cfg.httpPort, () => resolve());
     });
     const httpPort = (httpServer.address() as net.AddressInfo).port;
+    if (cfg.camMode === 'sim') {
+      try {
+        simCamera = await startSimCamera(`ws://127.0.0.1:${httpPort}${CAMERA_PATHS.ingest}`);
+      } catch (e) {
+        console.warn('sim camera failed to start, continuing with the camera offline:', e);
+      }
+    }
     return { httpUrl: `http://127.0.0.1:${httpPort}`, mqttUrl, close: closeAll };
   } catch (err) {
     await closeAll();
@@ -92,7 +113,7 @@ if (require.main === module) {
     .then(() => {
       const ip = lanIp();
       console.log(
-        `SortArm server: http://${ip}:${config.httpPort} · MQTT ${ip}:${config.mqttPort} · arm: ${config.armMode}`,
+        `SortArm server: http://${ip}:${config.httpPort} · MQTT ${ip}:${config.mqttPort} · arm: ${config.armMode} · cam: ${config.camMode}`,
       );
     })
     .catch((err) => {

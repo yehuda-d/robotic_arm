@@ -1,6 +1,7 @@
 import type { Server } from 'socket.io';
 import { z } from 'zod';
 import type { ArmGateway } from '../arm/armGateway';
+import type { CameraHub } from '../camera/cameraHub';
 import type { ControlLock } from '../control/controlLock';
 import type {
   ArmCommand,
@@ -17,7 +18,7 @@ const gripSchema = z.object({ open: z.boolean() });
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
 
-export function attachSocket(io: IO, gw: ArmGateway, lock: ControlLock): void {
+export function attachSocket(io: IO, gw: ArmGateway, lock: ControlLock, camera?: CameraHub): void {
   const broadcastControl = (): void => {
     for (const [id, s] of io.sockets.sockets) s.emit('control:status', { status: lock.statusFor(id) });
   };
@@ -31,6 +32,7 @@ export function attachSocket(io: IO, gw: ArmGateway, lock: ControlLock): void {
     if (online && gw.lastState) io.emit('arm:state', gw.lastState);
   });
   gw.on('limits', (l) => io.emit('arm:limits', l));
+  camera?.on('status', (c) => io.emit('camera:status', c));
 
   io.on('connection', (socket) => {
     const id = socket.id;
@@ -45,6 +47,7 @@ export function attachSocket(io: IO, gw: ArmGateway, lock: ControlLock): void {
     }
     if (gw.lastLimits) socket.emit('arm:limits', gw.lastLimits);
     socket.emit('control:status', { status: lock.statusFor(id) });
+    if (camera) socket.emit('camera:status', camera.status);
 
     /** Motion command: gated on arm availability, then on holding the control lock. */
     const motion = (cmd: ArmCommand, opts: { needsPowered?: boolean; needsOnline?: boolean } = {}): void => {

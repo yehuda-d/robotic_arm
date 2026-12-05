@@ -5,14 +5,16 @@ import path from 'path';
 import sharp from 'sharp';
 import { z } from 'zod';
 import type { Database } from 'better-sqlite3';
-import { BIN_PALETTE } from '../../../shared/protocol';
+import { BIN_PALETTE, CAMERA_PATHS } from '../../../shared/protocol';
 import type { Bin, SortEventView } from '../../../shared/protocol';
 import * as repos from '../db/repos';
+import type { CameraHub } from '../camera/cameraHub';
 
 export interface HttpAppDeps {
   db: Database;
   uploadsDir: string;
   onChange: (e: { bins?: Bin[]; event?: SortEventView }) => void;
+  camera?: CameraHub;
 }
 
 const ERR = {
@@ -23,6 +25,7 @@ const ERR = {
   notImage: 'הקובץ אינו תמונה',
   noWasteTypes: 'אין סוגי פסולת להדמיה',
   server: 'שגיאת שרת',
+  noCameraFrame: 'אין תמונה מהמצלמה',
 };
 
 const name = z.string().trim().min(1).max(60);
@@ -45,7 +48,7 @@ class HttpError extends Error {
   }
 }
 
-export function createHttpApp({ db, uploadsDir, onChange }: HttpAppDeps): express.Express {
+export function createHttpApp({ db, uploadsDir, onChange, camera }: HttpAppDeps): express.Express {
   const app = express();
   fs.mkdirSync(uploadsDir, { recursive: true });
   app.use((req, res, next) => {
@@ -162,6 +165,18 @@ export function createHttpApp({ db, uploadsDir, onChange }: HttpAppDeps): expres
     onChange({ bins: repos.listBins(db), event });
     res.status(201).json(event);
   });
+
+  // ---- camera
+  if (camera) {
+    app.get(CAMERA_PATHS.stream, (_req, res) => camera.addViewer(res));
+    app.get(CAMERA_PATHS.snapshot, (_req, res) => {
+      const frame = camera.latestFrame;
+      if (!frame) throw new HttpError(404, ERR.noCameraFrame);
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(frame);
+    });
+  }
 
   // ---- errors (JSON bodies, Hebrew messages)
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
