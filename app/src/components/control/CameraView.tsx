@@ -38,7 +38,7 @@ export function CameraView({ status, serverConnected, active }: CameraViewProps)
     if (!live) setFull(false);
   }, [live]);
 
-  const tag = !live ? 'CAM · OFF' : stalled ? 'CAM · STALLED' : 'CAM · LIVE';
+  const tag = !live ? 'CAM · OFF' : stalled ? 'CAM · ...' : 'CAM · LIVE';
 
   return (
     <View style={styles.cam}>

@@ -56,7 +56,8 @@ describe('CameraView', () => {
       jest.advanceTimersByTime(1);
     });
     expect(screen.getByText('התמונה לא מתעדכנת')).toBeTruthy();
-    expect(screen.getByText(/^CAM · /)).toBeTruthy();
+    expect(screen.getByText('CAM · ...')).toBeTruthy();
+    expect(screen.queryByText('CAM · LIVE')).toBeNull();
     await rerender(<CameraView status={{ online: true, fps: 12 }} serverConnected active />);
     expect(screen.queryByText('התמונה לא מתעדכנת')).toBeNull();
   });
