@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import type { ArmLimits, ArmState, Speed } from '@shared/protocol';
 
+import { CameraView } from '@/components/control/CameraView';
 import { DPad, type Jog } from '@/components/control/DPad';
 import { GripButtons } from '@/components/control/GripButtons';
 import { ReachRocker } from '@/components/control/ReachRocker';
@@ -15,7 +16,7 @@ import { HeroHeader } from '@/components/ui/HeroHeader';
 import { JointChip } from '@/components/ui/JointChip';
 import { useConnection } from '@/lib/connection';
 import { useHoldToJog } from '@/lib/useHoldToJog';
-import { colors, jointCard, radius, space, type } from '@/theme/tokens';
+import { colors, radius, space, type } from '@/theme/tokens';
 
 type Motion = 'baseRight' | 'baseLeft' | 'up' | 'down' | 'forward' | 'back';
 
@@ -51,8 +52,16 @@ export default function ControlScreen() {
   const arm = useConnection((s) => s.arm);
   const limits = useConnection((s) => s.limits);
   const control = useConnection((s) => s.control);
+  const camera = useConnection((s) => s.camera);
   const send = useConnection((s) => s.send);
   const [speed, setSpeed] = useState<Speed>('normal');
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
 
   const raw: Record<Motion, Jog> = {
     baseRight: useHoldToJog('base', 1, speed),
@@ -130,7 +139,7 @@ export default function ControlScreen() {
           </View>
         ) : null}
 
-        <CameraPlaceholder />
+        <CameraView status={camera} serverConnected={server === 'connected'} active={focused} />
 
         <View style={styles.ctrl}>
           <DPad
@@ -166,33 +175,6 @@ export default function ControlScreen() {
   );
 }
 
-function CameraPlaceholder() {
-  return (
-    <View style={styles.cam}>
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id="cam" x1="0.3" y1="0" x2="0.7" y2="1">
-            <Stop offset="0" stopColor={colors.cameraFrom} />
-            <Stop offset="1" stopColor={colors.cameraTo} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#cam)" />
-      </Svg>
-      <View style={[styles.corner, styles.cornerTopEnd]} />
-      <View style={[styles.corner, styles.cornerBottomEnd]} />
-      <View style={[styles.corner, styles.cornerBottomStart]} />
-      <Text style={styles.camTag}>CAM · OFF</Text>
-      <Svg width={26} height={26} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no">
-        <Path d="M4 8h3l2-3h6l2 3h3v11H4z" stroke={colors.cameraIcon} strokeWidth={1.6} fill="none" strokeLinejoin="round" />
-        <Circle cx="12" cy="13" r="3.5" stroke={colors.cameraIcon} strokeWidth={1.6} fill="none" />
-      </Svg>
-      <Text style={styles.camText}>המצלמה תתווסף בשלב הבא</Text>
-    </View>
-  );
-}
-
-const CORNER = 16;
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   joints: { flexDirection: 'row', gap: space.s, marginTop: space.m },
@@ -210,34 +192,6 @@ const styles = StyleSheet.create({
   bannerFlex: { flex: 1 },
   bannerTitle: { fontFamily: type.family.bold, fontSize: type.size.m, color: colors.text, textAlign: 'left' },
   bannerHint: { fontFamily: type.family.regular, fontSize: type.size.s, color: colors.muted, textAlign: 'left' },
-
-  cam: {
-    height: 120,
-    borderRadius: radius.control,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.s,
-  },
-  corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: colors.muted },
-  cornerTopEnd: { top: space.m, end: space.m, borderTopWidth: 2, borderEndWidth: 2, borderTopEndRadius: space.xs },
-  cornerBottomEnd: { bottom: space.m, end: space.m, borderBottomWidth: 2, borderEndWidth: 2, borderBottomEndRadius: space.xs },
-  cornerBottomStart: { bottom: space.m, start: space.m, borderBottomWidth: 2, borderStartWidth: 2, borderBottomStartRadius: space.xs },
-  camTag: {
-    position: 'absolute',
-    top: space.s,
-    start: space.m,
-    fontFamily: type.family.bold,
-    fontSize: type.size.xs,
-    color: colors.cameraIcon,
-    backgroundColor: jointCard.fill,
-    paddingHorizontal: space.s,
-    borderRadius: radius.pill,
-    overflow: 'hidden',
-    letterSpacing: 1,
-    writingDirection: 'ltr',
-  },
-  camText: { fontFamily: type.family.regular, fontSize: type.size.xs, color: colors.cameraIcon },
 
   ctrl: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xl, paddingTop: space.xs },
   status: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.l, minHeight: 24 },

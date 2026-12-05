@@ -7,6 +7,12 @@ import { useConnection } from '@/lib/connection';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('expo-router', () => ({
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  useFocusEffect: (cb: () => void) => require('react').useEffect(cb, []),
+}));
+jest.mock('react-native-webview', () => ({ WebView: () => null }));
+jest.mock('react-native-webview', () => ({ WebView: () => null }));
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   ImpactFeedbackStyle: { Light: 'light' },
@@ -202,9 +208,9 @@ describe('ControlScreen', () => {
     expect(screen.getByLabelText('ימני: 104 מעלות')).not.toHaveStyle({ borderColor: '#3fd0c0' });
   });
 
-  it('shows the camera placeholder', async () => {
+  it('shows the camera as not connected by default', async () => {
     await renderScreen();
-    expect(screen.getByText('המצלמה תתווסף בשלב הבא')).toBeTruthy();
+    expect(screen.getByText('המצלמה לא מחוברת')).toBeTruthy();
     expect(screen.getByText('CAM · OFF')).toBeTruthy();
   });
 });

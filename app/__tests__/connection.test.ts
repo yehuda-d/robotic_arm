@@ -150,4 +150,14 @@ describe('connection store', () => {
     useConnection.getState().send('arm:stop');
     expect(last().emit).toHaveBeenCalledWith('arm:stop');
   });
+
+  it('camera:status updates camera and disconnect resets it', () => {
+    useConnection.getState().connect('192.168.1.20:3000');
+    last().fire('connect');
+    expect(useConnection.getState().camera).toEqual({ online: false, fps: 0 });
+    last().fire('camera:status', { online: true, fps: 12 });
+    expect(useConnection.getState().camera).toEqual({ online: true, fps: 12 });
+    last().fire('disconnect');
+    expect(useConnection.getState().camera).toEqual({ online: false, fps: 0 });
+  });
 });
