@@ -122,3 +122,64 @@ describe('ArmCore', () => {
     expect(c.tick(t + 1000)).toMatchObject({ mode: 'ready', base: 80 });
   });
 });
+
+describe('ArmCore identified move', () => {
+  const move = (id: string, targets: object, speed = 'fast') => ({ type: 'move', id, targets, speed }) as never;
+
+  it('reports accepted, then done on arrival', () => {
+    const c = readyArm();
+    c.handle(move('a', { base: 115 }), 0);
+    expect(c.state).toMatchObject({ mode: 'moving', exec: { id: 'a', status: 'accepted' } });
+    expect(c.tick(500)).toMatchObject({ mode: 'ready', base: 115, exec: { id: 'a', status: 'done' } });
+  });
+
+  it('a repeated id does not move the arm again', () => {
+    const c = readyArm();
+    c.handle(move('a', { base: 87 }), 0);
+    c.tick(100);
+    c.handle({ type: 'home' }, 100);
+    c.tick(500);
+    c.handle(move('a', { base: 87 }), 500);
+    expect(c.state).toMatchObject({ mode: 'ready', base: 80, exec: { id: 'a', status: 'done' } });
+  });
+
+  it.each([
+    ['limits', { left: 170 }, 'fast'],
+    ['limits', { base: 100, gripper: 0 }, 'fast'],
+    ['invalid', {}, 'fast'],
+    ['invalid', { base: 'x' }, 'fast'],
+    ['invalid', { base: 100 }, 'warp'],
+  ])('rejects (%s) %j %s without moving', (reason, targets, speed) => {
+    const c = readyArm();
+    c.handle(move('a', targets, speed), 0);
+    expect(c.tick(300)).toMatchObject({ mode: 'ready', base: 80, exec: { id: 'a', status: 'rejected', reason } });
+  });
+
+  it('rejects while released', () => {
+    const c = new ArmCore(DEFAULT_LIMITS, 0);
+    c.handle(move('a', { base: 100 }), 0);
+    expect(c.state).toEqual({ ...RELEASED, exec: { id: 'a', status: 'rejected', reason: 'released' } });
+  });
+
+  it('ignores jog, grip and home during a move', () => {
+    const c = readyArm();
+    c.handle(move('a', { base: 115 }), 0);
+    c.handle({ type: 'jog', joint: 'left', dir: 1, speed: 'fast' }, 100);
+    c.handle({ type: 'grip', open: false }, 100);
+    c.handle({ type: 'home' }, 100);
+    expect(c.tick(500)).toMatchObject({ base: 115, left: 90, gripper: 120, exec: { status: 'done' } });
+  });
+
+  it('jogStop, stop and a lost link abort it', () => {
+    for (const [type, mode] of [['jogStop', 'ready'], ['stop', 'released']] as const) {
+      const c = readyArm();
+      c.handle(move('a', { base: 135 }), 0);
+      c.handle({ type }, 200);
+      expect(c.state).toMatchObject({ mode, exec: { id: 'a', status: 'aborted', reason: 'stopped' } });
+    }
+    const c = readyArm();
+    c.handle(move('a', { base: 135 }, 'slow'), 0);
+    expect(c.tick(2000)).toMatchObject({ mode: 'ready', exec: { status: 'aborted', reason: 'link_timeout' } });
+    expect(c.state.base).toBeCloseTo(92, 5);
+  });
+});
