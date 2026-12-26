@@ -5,8 +5,11 @@ import path from 'path';
 import sharp from 'sharp';
 import { z } from 'zod';
 import type { Database } from 'better-sqlite3';
-import { BIN_PALETTE, CAMERA_PATHS } from '../../../shared/protocol';
+import { BIN_PALETTE, CAMERA_PATHS, findIllegalStep, MAX_TASK_STEPS, MAX_WAIT_MS } from '../../../shared/protocol';
 import type { Bin, SortEventView } from '../../../shared/protocol';
+import type { SimArm } from '../arm/simArm';
+import type { Machine } from '../machine/machine';
+import * as machineRepos from '../db/machineRepos';
 import * as repos from '../db/repos';
 import type { CameraHub } from '../camera/cameraHub';
 
@@ -15,6 +18,10 @@ export interface HttpAppDeps {
   uploadsDir: string;
   onChange: (e: { bins?: Bin[]; event?: SortEventView }) => void;
   camera?: CameraHub;
+  machine?: Machine;
+  /** Present only with the simulated arm: enables fault injection for tests and demos. */
+  sim?: SimArm | null;
+  onTasksChanged?: () => void;
 }
 
 const ERR = {
@@ -37,6 +44,22 @@ const binPatch = z
   .partial();
 const wtCreate = z.object({ name, binId: z.number().int() });
 const wtPatch = z.object({ name, binId: z.number().int() }).partial();
+const label = z.string().trim().max(40).optional();
+const angle = z.number().min(0).max(180).optional();
+const step = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('move'), label, base: angle, right: angle, left: angle, speed: z.enum(['slow', 'normal', 'fast']) }),
+  z.strictObject({ type: z.literal('grip'), label, open: z.boolean() }),
+  z.strictObject({ type: z.literal('home'), label }),
+  z.strictObject({ type: z.literal('wait'), label, ms: z.number().int().min(1).max(MAX_WAIT_MS) }),
+]);
+const taskBody = z.object({ name, steps: z.array(step).min(1).max(MAX_TASK_STEPS) });
+const activityQ = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  runId: z.coerce.number().int().optional(),
+  kind: z.string().optional(),
+  problems: z.enum(['1']).optional(),
+});
+const simFault = z.object({ kind: z.enum(['disconnect', 'reconnect', 'mute', 'unmute']) });
 const limitQ = z.coerce.number().int().min(1).max(100).default(10);
 
 class HttpError extends Error {
@@ -48,12 +71,12 @@ class HttpError extends Error {
   }
 }
 
-export function createHttpApp({ db, uploadsDir, onChange, camera }: HttpAppDeps): express.Express {
+export function createHttpApp({ db, uploadsDir, onChange, camera, machine, sim, onTasksChanged }: HttpAppDeps): express.Express {
   const app = express();
   fs.mkdirSync(uploadsDir, { recursive: true });
   app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', req.header('Access-Control-Request-Headers') ?? 'Content-Type');
     if (req.method === 'OPTIONS') return void res.status(204).end();
     next();
@@ -165,6 +188,71 @@ export function createHttpApp({ db, uploadsDir, onChange, camera }: HttpAppDeps)
     onChange({ bins: repos.listBins(db), event });
     res.status(201).json(event);
   });
+
+  // ---- tasks, runs and activity
+  if (machine) {
+    const ACTOR = 'REST';
+    const parseTask = (body: unknown) => {
+      const t = taskBody.safeParse(body);
+      if (!t.success) throw new HttpError(400, machine.reject('שמירת משימה', 'BAD_REQUEST', ACTOR).message);
+      const illegal = findIllegalStep(t.data.steps, machine.limits);
+      if (illegal) throw new HttpError(400, machine.reject('שמירת משימה', 'ILLEGAL_STEP', ACTOR, illegal.message).message);
+      return t.data;
+    };
+    const requireIdleTask = (action: string, id: number) => {
+      const task = machineRepos.getTask(db, id);
+      if (!task) throw new HttpError(404, ERR.notFound);
+      if (machine.taskActive && machine.status.run?.taskId === id) {
+        throw new HttpError(409, machine.reject(action, 'TASK_RUNNING', ACTOR).message);
+      }
+      return task;
+    };
+    const edited = (code: string, message: string) => {
+      machine.log({ kind: 'edit', code, message, actor: ACTOR });
+      onTasksChanged?.();
+    };
+    app.get('/api/tasks', (_req, res) => {
+      res.json(machineRepos.listTasks(db));
+    });
+    app.post('/api/tasks', (req, res) => {
+      const task = machineRepos.createTask(db, parseTask(req.body));
+      edited('TASK_CREATED', `נוצרה המשימה "${task.name}"`);
+      res.status(201).json(task);
+    });
+    app.put('/api/tasks/:id', (req, res) => {
+      const id = idParam(req);
+      requireIdleTask('עריכת משימה', id);
+      const task = machineRepos.updateTask(db, id, parseTask(req.body))!;
+      edited('TASK_UPDATED', `עודכנה המשימה "${task.name}"`);
+      res.json(task);
+    });
+    app.delete('/api/tasks/:id', (req, res) => {
+      const id = idParam(req);
+      const task = requireIdleTask('מחיקת משימה', id);
+      machineRepos.deleteTask(db, id);
+      edited('TASK_DELETED', `נמחקה המשימה "${task.name}"`);
+      res.status(204).end();
+    });
+    app.get('/api/machine', (_req, res) => {
+      res.json(machine.status);
+    });
+    app.get('/api/runs', (req, res) => {
+      res.json(machineRepos.listRuns(db, parse(limitQ, req.query.limit)));
+    });
+    app.get('/api/activity', (req, res) => {
+      const { problems, ...f } = parse(activityQ, req.query);
+      res.json(machineRepos.listActivity(db, { ...f, problems: problems === '1' }));
+    });
+  }
+  if (sim && machine) {
+    app.post('/api/sim/fault', (req, res) => {
+      const { kind } = parse(simFault, req.body);
+      machine.log({ kind: 'system', code: 'SIM_FAULT', message: `הדמיית תקלה: ${kind}`, actor: 'REST' });
+      if (kind === 'disconnect' || kind === 'reconnect') sim.setLink(kind === 'reconnect');
+      else sim.setMuted(kind === 'mute');
+      res.status(204).end();
+    });
+  }
 
   // ---- camera
   if (camera) {

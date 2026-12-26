@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -15,6 +15,7 @@ import { ConnectionPill, type ConnectionState } from '@/components/ui/Connection
 import { HeroHeader } from '@/components/ui/HeroHeader';
 import { JointChip } from '@/components/ui/JointChip';
 import { useConnection } from '@/lib/connection';
+import { isLatched, isTaskActive, phaseText } from '@/lib/machine';
 import { useHoldToJog } from '@/lib/useHoldToJog';
 import { colors, radius, space, type } from '@/theme/tokens';
 
@@ -54,6 +55,8 @@ export default function ControlScreen() {
   const control = useConnection((s) => s.control);
   const camera = useConnection((s) => s.camera);
   const send = useConnection((s) => s.send);
+  const machine = useConnection((s) => s.machine);
+  const rejection = useConnection((s) => s.rejection);
   const [speed, setSpeed] = useState<Speed>('normal');
   const [focused, setFocused] = useState(false);
   // Locking the phone or switching apps does not blur the screen, so track AppState too.
@@ -78,8 +81,11 @@ export default function ControlScreen() {
     back: useHoldToJog('right', -1, speed),
   };
 
-  const canJog = armOnline && arm != null && arm.mode !== 'released' && control !== 'other';
-  const canHome = armOnline && arm != null && control !== 'other';
+  // The server enforces these rules too; greying the controls out only explains them.
+  const machineBusy = machine != null && (isTaskActive(machine) || isLatched(machine));
+  const taskMode = machine?.mode === 'task';
+  const canJog = armOnline && arm != null && arm.mode !== 'released' && control !== 'other' && !machineBusy && !taskMode;
+  const canHome = armOnline && arm != null && control !== 'other' && !machineBusy;
   const released = arm == null || arm.mode === 'released';
 
   // One motion at a time: a second finger on another control is ignored until the first lets go.
@@ -136,7 +142,25 @@ export default function ControlScreen() {
         {!armOnline ? (
           <View style={styles.banner} accessibilityRole="alert">
             <Text style={styles.bannerTitle}>הזרוע לא מחוברת</Text>
-            <Text style={styles.bannerHint}>הבקרים יחזרו לפעול כשהזרוע תתחבר</Text>
+            <Text style={styles.bannerHint}>
+              {machine != null && isLatched(machine)
+                ? 'אחרי שהזרוע תתחבר, יש לאשר ולאפס במסך המשימות'
+                : 'הבקרים יחזרו לפעול כשהזרוע תתחבר'}
+            </Text>
+          </View>
+        ) : machine != null && (machineBusy || taskMode) ? (
+          <View style={[styles.banner, styles.bannerRow]} accessibilityRole="alert">
+            <View style={styles.bannerFlex}>
+              <Text style={styles.bannerTitle}>{machineBusy ? phaseText(machine) : 'המכונה במצב משימות'}</Text>
+              <Text style={styles.bannerHint}>
+                {isTaskActive(machine)
+                  ? 'אין שליטה ידנית בזמן משימה'
+                  : isLatched(machine)
+                    ? 'יש לאשר ולאפס במסך המשימות'
+                    : 'לשליטה ידנית עברו למצב ידני'}
+              </Text>
+            </View>
+            <Button label="למשימות" onPress={() => router.navigate('/tasks')} />
           </View>
         ) : control === 'other' ? (
           <View style={[styles.banner, styles.bannerRow]} accessibilityRole="alert">
@@ -144,6 +168,12 @@ export default function ControlScreen() {
             <Button label="קח שליטה" onPress={() => send('control:take')} />
           </View>
         ) : null}
+
+        {rejection != null && (
+          <Text style={styles.rejection} accessibilityRole="alert">
+            {rejection}
+          </Text>
+        )}
 
         <CameraView status={camera} serverConnected={server === 'connected'} active={focused && appState === 'active'} />
 
@@ -198,6 +228,7 @@ const styles = StyleSheet.create({
   bannerFlex: { flex: 1 },
   bannerTitle: { fontFamily: type.family.bold, fontSize: type.size.m, color: colors.text, textAlign: 'left' },
   bannerHint: { fontFamily: type.family.regular, fontSize: type.size.s, color: colors.muted, textAlign: 'left' },
+  rejection: { fontFamily: type.family.semibold, fontSize: type.size.s, color: colors.text },
 
   ctrl: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xl, paddingTop: space.xs },
   status: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.l, minHeight: 24 },

@@ -1,12 +1,12 @@
 import { Tabs } from 'expo-router';
-import { Gamepad2, House, Settings, Trash2 } from 'lucide-react-native';
+import { Gamepad2, House, ListChecks, Settings, Trash2 } from 'lucide-react-native';
 import { StyleSheet } from 'react-native';
 
 import { colors, type } from '@/theme/tokens';
 
 const ICON_SIZE = 24;
 
-/** Bottom tabs in RTL reading order: בית · שליטה · פסולת · הגדרות. */
+/** Bottom tabs in RTL reading order: בית · שליטה · משימות · פסולת · הגדרות. */
 export default function TabsLayout() {
   return (
     <Tabs
@@ -26,6 +26,10 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="control"
         options={{ title: 'שליטה', tabBarIcon: ({ color }) => <Gamepad2 size={ICON_SIZE} color={color} /> }}
+      />
+      <Tabs.Screen
+        name="tasks"
+        options={{ title: 'משימות', tabBarIcon: ({ color }) => <ListChecks size={ICON_SIZE} color={color} /> }}
       />
       <Tabs.Screen
         name="waste"

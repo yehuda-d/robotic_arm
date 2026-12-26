@@ -22,6 +22,10 @@ export interface SimArm {
   kill(): Promise<void>;
   /** Test-only: drop the socket; the client reconnects on its own. */
   drop(): void;
+  /** Fault injection: false cuts the link without a goodbye, true brings it back. */
+  setLink(up: boolean): void;
+  /** Fault injection: stay connected but ignore commands and publish nothing. */
+  setMuted(muted: boolean): void;
 }
 
 export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<SimArm> {
@@ -33,9 +37,11 @@ export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<S
 
   let lastJson = '';
   let lastPublish = 0;
+  let muted = false;
 
   const publishState = (): void => {
     const json = JSON.stringify(core.tick(Date.now()));
+    if (muted || !client.connected) return;
     const now = Date.now();
     const elapsed = now - lastPublish;
     if ((json !== lastJson && elapsed >= MIN_MOVING_INTERVAL_MS) || elapsed >= IDLE_INTERVAL_MS) {
@@ -46,6 +52,7 @@ export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<S
   };
 
   client.on('message', (topic, payload) => {
+    if (muted) return;
     if (topic === TOPICS.ping) {
       core.handle({ type: 'ping' }, Date.now());
       return;
@@ -69,6 +76,7 @@ export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<S
     if (connects === 1) return;
     // After a reconnect the arm never moves by itself (spec section 4).
     core.handle({ type: 'stop' }, Date.now());
+    client.subscribe([TOPICS.cmd, TOPICS.ping]);
     announce();
   });
   let timeout: NodeJS.Timeout | undefined;
@@ -104,6 +112,13 @@ export async function startSimArm(mqttUrl: string, limits: ArmLimits): Promise<S
     },
     drop: () => {
       (client as unknown as { stream: { destroy(): void } }).stream.destroy();
+    },
+    setLink: (up) => {
+      if (up && !client.connected) client.reconnect();
+      if (!up) client.end(true);
+    },
+    setMuted: (m) => {
+      muted = m;
     },
   };
 }

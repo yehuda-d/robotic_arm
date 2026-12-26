@@ -161,3 +161,45 @@ describe('connection store', () => {
     expect(useConnection.getState().camera).toEqual({ online: false, fps: 0 });
   });
 });
+
+describe('machine requests', () => {
+  const STATUS = { mode: 'task', phase: 'ready', armOnline: true, positionKnown: true, fault: null, run: null };
+  const connected = () => {
+    useConnection.getState().connect('host:3000');
+    last().fire('connect');
+  };
+
+  it('re-asks once with the same request id when no answer comes', async () => {
+    connected();
+    const reply = useConnection.getState().startTask(3);
+    await jest.advanceTimersByTimeAsync(2500);
+    const starts = last().emit.mock.calls.filter((c) => c[0] === 'task:start');
+    expect(starts).toHaveLength(2);
+    expect(starts[0][1]).toEqual(starts[1][1]);
+    starts[1][2]({ ok: true, runId: 1, duplicate: true });
+    expect(await reply).toMatchObject({ ok: true });
+  });
+
+  it('two presses use two request ids', () => {
+    connected();
+    void useConnection.getState().startTask(3);
+    void useConnection.getState().startTask(3);
+    const ids = last().emit.mock.calls.filter((c) => c[0] === 'task:start').map((c) => c[1].requestId);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it('refuses locally without a server', async () => {
+    expect(await useConnection.getState().startTask(3)).toMatchObject({ ok: false });
+  });
+
+  it('marks the machine state as old when updates stop or the server is lost', () => {
+    connected();
+    last().fire('machine:status', STATUS);
+    expect(useConnection.getState().machineFresh).toBe(true);
+    jest.advanceTimersByTime(3500);
+    expect(useConnection.getState().machineFresh).toBe(false);
+    last().fire('machine:status', STATUS);
+    last().fire('disconnect');
+    expect(useConnection.getState()).toMatchObject({ machineFresh: false, machine: STATUS });
+  });
+});

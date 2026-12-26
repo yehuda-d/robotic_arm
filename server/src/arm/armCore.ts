@@ -6,6 +6,8 @@ import {
   type ArmLimits,
   type ArmMode,
   type ArmState,
+  type ExecReason,
+  type ExecState,
   type JointName,
 } from '../../../shared/protocol';
 
@@ -17,13 +19,15 @@ type Pose = Record<JointName, number>;
 
 type Motion =
   | { kind: 'jog'; joint: JointName; dir: 1 | -1; speed: number; lastJog: number }
-  | { kind: 'target'; targets: Partial<Pose>; speed: number };
+  /** execId is set for an identified `move`; home and grip have none. */
+  | { kind: 'target'; targets: Partial<Pose>; speed: number; execId?: string };
 
 /** Pure, time-injected arm safety logic. Port 1:1 to firmware. */
 export class ArmCore {
   private mode: ArmMode = 'released';
   private pose: Pose;
   private motion: Motion | null = null;
+  private exec: ExecState | null = null;
   private lastMessage: number;
   private lastTick: number;
 
@@ -39,8 +43,9 @@ export class ArmCore {
   }
 
   get state(): ArmState {
-    if (this.mode === 'released') return { mode: 'released', base: null, right: null, left: null, gripper: null };
-    return { mode: this.mode, ...this.pose };
+    const exec = this.exec ? { exec: this.exec } : {};
+    if (this.mode === 'released') return { mode: 'released', base: null, right: null, left: null, gripper: null, ...exec };
+    return { mode: this.mode, ...this.pose, ...exec };
   }
 
   tick(now: number): ArmState {
@@ -51,10 +56,13 @@ export class ArmCore {
   handle(cmd: ArmCommand | { type: 'ping' }, now: number): void {
     this.advance(now);
     this.lastMessage = now;
+    // While an identified move runs, only stop and jogStop are obeyed.
+    if (this.moveActive() && (cmd.type === 'jog' || cmd.type === 'grip' || cmd.type === 'home')) return;
     switch (cmd.type) {
       case 'ping':
         break;
       case 'stop':
+        this.abortExec('stopped');
         this.motion = null;
         this.mode = 'released';
         break;
@@ -82,7 +90,11 @@ export class ArmCore {
         this.mode = 'moving';
         break;
       case 'jogStop':
+        this.abortExec('stopped');
         if (this.mode !== 'released') this.halt();
+        break;
+      case 'move':
+        this.move(cmd);
         break;
       case 'grip':
         if (this.mode === 'released') break;
@@ -91,13 +103,44 @@ export class ArmCore {
     }
   }
 
+  private moveActive(): boolean {
+    return this.motion?.kind === 'target' && this.motion.execId !== undefined;
+  }
+
+  private abortExec(reason: ExecReason): void {
+    if (this.moveActive() && this.exec) this.exec = { id: this.exec.id, status: 'aborted', reason };
+  }
+
+  private move(cmd: Extract<ArmCommand, { type: 'move' }>): void {
+    if (cmd.id === this.exec?.id) return; // duplicate: already handled, the state still carries its result
+    // A different command must not replace the receipt of the move that is still running.
+    if (this.moveActive()) return;
+    const reject = (reason: ExecReason): void => {
+      this.exec = { id: cmd.id, status: 'rejected', reason };
+    };
+    if (this.mode === 'released') return reject('released');
+    if (this.mode === 'moving') return reject('busy');
+    const targets: Partial<Pose> = {};
+    for (const j of JOINTS) {
+      const v = cmd.targets?.[j];
+      if (v === undefined) continue;
+      if (typeof v !== 'number') return reject('invalid');
+      if (!(v >= this.limits[j].min && v <= this.limits[j].max)) return reject('limits');
+      targets[j] = v;
+    }
+    const speed = SPEED_DEG_PER_SEC[cmd.speed];
+    if (Object.keys(targets).length === 0 || speed === undefined) return reject('invalid');
+    this.exec = { id: cmd.id, status: 'accepted' };
+    this.startTarget(targets, speed, cmd.id);
+  }
+
   private halt(): void {
     this.motion = null;
     this.mode = 'ready';
   }
 
-  private startTarget(targets: Partial<Pose>, speed: number): void {
-    this.motion = { kind: 'target', targets, speed };
+  private startTarget(targets: Partial<Pose>, speed: number, execId?: string): void {
+    this.motion = { kind: 'target', targets, speed, execId };
     this.mode = 'moving';
     this.step(0);
   }
@@ -112,7 +155,10 @@ export class ArmCore {
     if (this.motion.kind === 'jog') deadline = Math.min(deadline, this.motion.lastJog + JOG_DEADMAN_MS);
     const end = Math.min(now, deadline);
     this.step(Math.max(0, end - last));
-    if (this.mode === 'moving' && now > deadline) this.halt();
+    if (this.mode === 'moving' && now > deadline) {
+      this.abortExec('link_timeout');
+      this.halt();
+    }
   }
 
   /** Integrate motion for dt ms; finish target moves on arrival. */
@@ -138,6 +184,9 @@ export class ArmCore {
         arrived = false;
       }
     }
-    if (arrived) this.halt();
+    if (arrived) {
+      if (m.execId !== undefined) this.exec = { id: m.execId, status: 'done' };
+      this.halt();
+    }
   }
 }

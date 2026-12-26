@@ -13,6 +13,7 @@ import { CameraHub } from './camera/cameraHub';
 import { startSimCamera } from './camera/simCamera';
 import { createHttpApp } from './http/app';
 import { attachSocket } from './realtime/socket';
+import { Machine } from './machine/machine';
 import { config, DEFAULT_LIMITS } from './config';
 import type { ClientToServerEvents, ServerToClientEvents } from '../../shared/protocol';
 import { CAMERA_PATHS } from '../../shared/protocol';
@@ -39,6 +40,7 @@ export async function startServer(
   let sim: SimArm | null = null;
   let gateway: ArmGateway | null = null;
   let db: ReturnType<typeof openDb> | null = null;
+  let machine: Machine | null = null;
   let io: Server<ClientToServerEvents, ServerToClientEvents> | null = null;
   let httpServer: http.Server | null = null;
   let camera: CameraHub | null = null;
@@ -49,6 +51,7 @@ export async function startServer(
     httpServer?.closeAllConnections(); // open MJPEG viewers / keep-alive sockets would stall close()
     if (io) await io.close(); // also closes the http server it is attached to
     if (httpServer?.listening) await new Promise<void>((r) => httpServer!.close(() => r()));
+    machine?.close();
     if (gateway) await gateway.close();
     if (sim) await sim.close();
     await broker.close();
@@ -60,6 +63,7 @@ export async function startServer(
     gateway = await ArmGateway.connect(mqttUrl);
     db = openDb(cfg.dbPath);
     const lock = new ControlLock();
+    machine = new Machine(gateway, db, DEFAULT_LIMITS);
 
     httpServer = http.createServer();
     io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
@@ -72,13 +76,16 @@ export async function startServer(
       db,
       camera,
       uploadsDir: cfg.uploadsDir,
+      machine,
+      sim,
+      onTasksChanged: () => io!.emit('tasks:changed'),
       onChange: ({ bins, event }) => {
         if (bins) io!.emit('bins:update', bins);
         if (event) io!.emit('history:new', event);
       },
     });
     httpServer.on('request', app);
-    attachSocket(io, gateway, lock, camera);
+    attachSocket(io, gateway, lock, machine, camera);
 
     await new Promise<void>((resolve, reject) => {
       httpServer!.once('error', reject);

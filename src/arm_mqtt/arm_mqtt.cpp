@@ -173,6 +173,12 @@ String stateJson() {
     if (m == arm::RELEASED) doc[NAMES[j]] = nullptr;
     else doc[NAMES[j]] = round((double)core->angle(j) * 10.0) / 10.0;
   }
+  if (core->execStatus() != arm::EXEC_NONE) {
+    static const char* EXEC_NAMES[] = {"", "accepted", "done", "rejected", "aborted"};
+    doc["exec"]["id"] = core->execId();
+    doc["exec"]["status"] = EXEC_NAMES[core->execStatus()];
+    if (core->execReason()[0]) doc["exec"]["reason"] = core->execReason();
+  }
   String out;
   serializeJson(doc, out);
   return out;
@@ -188,6 +194,14 @@ void publishState(bool force) {
     lastStateJson = json;
     lastStatePublish = now;
   }
+}
+
+bool parseSpeed(const char* sp, arm::Speed& speed) {
+  if (strcmp(sp, "slow") == 0) speed = arm::SLOW;
+  else if (strcmp(sp, "normal") == 0) speed = arm::NORMAL;
+  else if (strcmp(sp, "fast") == 0) speed = arm::FAST;
+  else return false;
+  return true;
 }
 
 int jointIndex(const char* name) {
@@ -232,15 +246,27 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   } else if (strcmp(type, "jog") == 0) {
     int j = jointIndex(doc["joint"] | "");
     int dir = doc["dir"] | 0;
-    const char* sp = doc["speed"] | "";
     arm::Speed speed;
-    if (strcmp(sp, "slow") == 0) speed = arm::SLOW;
-    else if (strcmp(sp, "normal") == 0) speed = arm::NORMAL;
-    else if (strcmp(sp, "fast") == 0) speed = arm::FAST;
-    else return;
+    if (!parseSpeed(doc["speed"] | "", speed)) return;
     if (j < 0 || (dir != 1 && dir != -1)) return;
     if (JOG_INVERTED[j]) dir = -dir;
     core->jog(j, dir, speed, now);
+  } else if (strcmp(type, "move") == 0) {
+    // צעד של משימה: זוויות מוחלטות, ולכן JOG_INVERTED לא חל כאן
+    const char* id = doc["id"] | "";
+    if (!id[0] || strlen(id) > 47) return;
+    arm::Speed speed = arm::SLOW;
+    bool valid = parseSpeed(doc["speed"] | "", speed);
+    bool has[arm::JOINT_COUNT] = {false, false, false, false};
+    float targets[arm::JOINT_COUNT] = {0, 0, 0, 0};
+    for (int j = 0; j < arm::JOINT_COUNT; j++) {
+      JsonVariant v = doc["targets"][NAMES[j]];
+      if (v.isNull()) continue;
+      if (!v.is<float>()) valid = false;
+      has[j] = true;
+      targets[j] = v.as<float>();
+    }
+    core->move(id, has, targets, speed, valid, now);
   } else {
     return;
   }

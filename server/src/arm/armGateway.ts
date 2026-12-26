@@ -67,9 +67,11 @@ export class ArmGateway extends EventEmitter {
     return this._lastLimits;
   }
 
-  send(cmd: ArmCommand): void {
-    if (!this.client.connected) return;
+  /** Returns false when the command could not leave the server. True says nothing about execution. */
+  send(cmd: ArmCommand): boolean {
+    if (!this.client.connected) return false;
     this.client.publish(TOPICS.cmd, JSON.stringify(cmd));
+    return true;
   }
 
   async close(): Promise<void> {
