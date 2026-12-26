@@ -1,6 +1,7 @@
 #pragma once
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 
 // ליבת הבטיחות של הזרוע: העתק 1:1 של server/src/arm/armCore.ts (שגם הזרוע המדומה משתמשת בו).
 // טהורה: לא נוגעת בחומרה ומקבלת את הזמן מבחוץ, כדי שההתנהגות תהיה זהה לסימולטור.
@@ -10,6 +11,8 @@ namespace arm {
 enum Joint { BASE = 0, RIGHT = 1, LEFT = 2, GRIPPER = 3, JOINT_COUNT = 4 };
 enum Mode { RELEASED, READY, MOVING };
 enum Speed { SLOW, NORMAL, FAST };
+// הקבלה על פקודת move: ACCEPTED = התקבלה והתחילה, DONE = התנועה הסתיימה
+enum ExecStatus { EXEC_NONE, ACCEPTED, DONE, REJECTED, ABORTED };
 
 // זהה ל-shared/protocol.ts
 const float SPEED_DEG_PER_SEC[] = {20, 45, 70};
@@ -39,6 +42,9 @@ class ArmCore {
   Mode mode() const { return mode_; }
   float angle(int j) const { return pose_[j]; }
   const Limits& limits() const { return limits_; }
+  const char* execId() const { return execId_; }
+  ExecStatus execStatus() const { return execStatus_; }
+  const char* execReason() const { return execReason_; }
 
   void tick(int64_t now) { advance(now); }
 
@@ -46,12 +52,14 @@ class ArmCore {
 
   void stop(int64_t now) {
     touch(now);
+    abortExec("stopped");
     motion_ = NONE;
     mode_ = RELEASED;
   }
 
   void home(int64_t now) {
     touch(now);
+    if (moveActive()) return;
     float speed = mode_ == RELEASED ? ATTACH_SPEED : MOVE_SPEED;
     for (int j = 0; j < JOINT_COUNT; j++) {
       hasTarget_[j] = true;
@@ -62,7 +70,7 @@ class ArmCore {
 
   void jog(int joint, int dir, Speed speed, int64_t now) {
     touch(now);
-    if (mode_ == RELEASED) return;
+    if (moveActive() || mode_ == RELEASED) return;
     if (joint < 0 || joint >= GRIPPER || (dir != 1 && dir != -1)) return;  // רק בסיס/ימני/שמאלי
     float s = SPEED_DEG_PER_SEC[speed];
     if (motion_ == JOG && jogJoint_ == joint && jogDir_ == dir) {
@@ -80,12 +88,39 @@ class ArmCore {
 
   void jogStop(int64_t now) {
     touch(now);
+    abortExec("stopped");
     if (mode_ != RELEASED) halt();
+  }
+
+  // תנועה מזוהה לזוויות מוחלטות. has[j] אומר אם המפרק משתתף. valid=false: ההודעה הייתה פגומה.
+  void move(const char* id, const bool* has, const float* targets, Speed speed, bool valid, int64_t now) {
+    touch(now);
+    if (strcmp(id, execId_) == 0) return;  // פקודה כפולה: כבר טופלה, והתוצאה שלה עדיין במצב
+    if (moveActive()) return;              // לא דורסים קבלה של תנועה שעוד רצה
+    strncpy(execId_, id, sizeof(execId_) - 1);
+    execId_[sizeof(execId_) - 1] = 0;
+    if (mode_ == RELEASED) return reject("released");
+    if (mode_ == MOVING) return reject("busy");
+    if (!valid) return reject("invalid");
+    bool any = false;
+    for (int j = 0; j < JOINT_COUNT; j++) {
+      if (!has[j]) continue;
+      any = true;
+      if (!(targets[j] >= limits_.joint[j].min && targets[j] <= limits_.joint[j].max)) return reject("limits");
+    }
+    if (!any) return reject("invalid");
+    for (int j = 0; j < JOINT_COUNT; j++) {
+      hasTarget_[j] = has[j];
+      target_[j] = targets[j];
+    }
+    execStatus_ = ACCEPTED;
+    execReason_ = "";
+    startTarget(SPEED_DEG_PER_SEC[speed], true);
   }
 
   void grip(bool open, int64_t now) {
     touch(now);
-    if (mode_ == RELEASED) return;
+    if (moveActive() || mode_ == RELEASED) return;
     for (int j = 0; j < JOINT_COUNT; j++) hasTarget_[j] = false;
     hasTarget_[GRIPPER] = true;
     target_[GRIPPER] = open ? limits_.gripperOpen : limits_.gripperClosed;
@@ -101,13 +136,28 @@ class ArmCore {
     lastMessage_ = now;
   }
 
+  // בזמן תנועה מזוהה מצייתים רק ל-stop ול-jogStop
+  bool moveActive() const { return motion_ == TARGET && identified_; }
+
+  void abortExec(const char* reason) {
+    if (!moveActive()) return;
+    execStatus_ = ABORTED;
+    execReason_ = reason;
+  }
+
+  void reject(const char* reason) {
+    execStatus_ = REJECTED;
+    execReason_ = reason;
+  }
+
   void halt() {
     motion_ = NONE;
     mode_ = READY;
   }
 
-  void startTarget(float speed) {
+  void startTarget(float speed, bool identified = false) {
     motion_ = TARGET;
+    identified_ = identified;
     speed_ = speed;
     mode_ = MOVING;
     step(0);
@@ -124,7 +174,10 @@ class ArmCore {
     int64_t end = now < deadline ? now : deadline;
     int64_t dt = end - last;
     step(dt > 0 ? (float)dt : 0);
-    if (mode_ == MOVING && now > deadline) halt();
+    if (mode_ == MOVING && now > deadline) {
+      abortExec("link_timeout");
+      halt();
+    }
   }
 
   void step(float dtMs) {
@@ -147,7 +200,10 @@ class ArmCore {
         arrived = false;
       }
     }
-    if (arrived) halt();
+    if (arrived) {
+      if (identified_) execStatus_ = DONE;
+      halt();
+    }
   }
 
   Limits limits_;
@@ -160,6 +216,10 @@ class ArmCore {
   int64_t lastJog_ = 0;
   bool hasTarget_[JOINT_COUNT] = {false, false, false, false};
   float target_[JOINT_COUNT] = {0, 0, 0, 0};
+  bool identified_ = false;
+  char execId_[48] = "";
+  ExecStatus execStatus_ = EXEC_NONE;
+  const char* execReason_ = "";
   int64_t lastMessage_;
   int64_t lastTick_;
 };
