@@ -1,4 +1,4 @@
-import type { Bin, SortEventView, WasteType } from '@shared/protocol';
+import type { ActivityEntry, Bin, SortEventView, Task, TaskStep, WasteType } from '@shared/protocol';
 
 export class ApiError extends Error {
   constructor(
@@ -66,7 +66,15 @@ export type BinInput = { name: string; color: string; capacity?: number };
 export type BinPatch = Partial<BinInput> & { slot?: number | null };
 export type WasteTypeInput = { name: string; binId: number };
 
+export type TaskInput = { name: string; steps: TaskStep[] };
+
 export const api = {
+  tasks: () => request<Task[]>('/tasks'),
+  createTask: (t: TaskInput) => request<Task>('/tasks', { method: 'POST', json: t }),
+  updateTask: (id: number, t: TaskInput) => request<Task>(`/tasks/${id}`, { method: 'PUT', json: t }),
+  deleteTask: (id: number) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
+  activity: (f: { problems?: boolean; runId?: number } = {}) =>
+    request<ActivityEntry[]>(`/activity?limit=200${f.problems ? '&problems=1' : ''}${f.runId ? `&runId=${f.runId}` : ''}`),
   bins: () => request<Bin[]>('/bins'),
   createBin: (b: BinInput) => request<Bin>('/bins', { method: 'POST', json: b }),
   updateBin: (id: number, b: BinPatch) => request<Bin>(`/bins/${id}`, { method: 'PATCH', json: b }),

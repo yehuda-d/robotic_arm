@@ -53,6 +53,8 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="editor" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="task-editor" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="activity" />
       </Stack>
     </>
   );
